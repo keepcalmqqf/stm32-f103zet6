@@ -1,0 +1,4 @@
+[0.045] openDevice():  ST-Link enumeration failed
+[0.045] initServerContext():  
+Error in initializing ST-LINK device.
+Reason: [0.045] initServerContext():  ST-LINK DLL error.
