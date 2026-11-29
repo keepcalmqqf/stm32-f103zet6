@@ -8,6 +8,7 @@
 - USART1（PA9/PA10）115200 baud，输出分阶段自检日志
 - GPIO、ADC、I2C EEPROM、SPI NOR、FSMC/SRAM/NAND、SDIO、W5500、LLCC68、ESP32、DS18B20、蜂鸣器、WS2812（LED5，DIN=PG11）等板级驱动，每个器件对应 `Core/Src/drivers/` 下的独立源文件
 - 自检时保持 LED3（PA8）绿色常亮；LED5（PG11，WS2812）进入界面后是待机微光，打开「RAINBOW LIGHT」页面会跟着色轮变换（亮度压到 1/8，3.3 V 直驱 5 V 灯珠时更稳妥）
+- 板上 5 个灯：电源红灯（3V3 经 RN2 直连 GND，上电常亮，无 MCU 控制）、LED-1 黄灯 PA0（心跳）、LED-2 蓝灯 PA1（预留状态灯，工程未使用，可做 PWM 呼吸灯）、LED-3 绿灯 PA8（系统正常）、LED5 WS2812 PG11（网络名 LED-0，全彩灯效）
 - WS2812 采用 DWT 周期计数的位时序驱动，T0H 取 300 ns 以留出 0 码裕量。驱动细节见 `Core/Src/drivers/board_ws2812.c`
 - TFT-LCD 为 3.5 寸 320×480（ILI9486），走 FSMC NE4 16 位并口：RS=PG0/A10（数据口偏移 `0x800`）、RST=PG15、背光=PB0
 - `board_lcd` 保留 ILI9341 / ILI9488·9486 / NT35510 三套初始化表。本板读 ID 不可靠（回读值等于刚写入的命令字节），所以 `BOARD_LCD_PANEL_FORCE` 固定为 `ILI9486`；换屏时改回 `BOARD_LCD_PANEL_AUTO`
@@ -43,6 +44,7 @@ STM32_Programmer_CLI -c "port=SWD freq=4000" -w build/Debug/stm32-f103zet6.hex -
 ## 文档
 
 - `docs/BOARD_SUMMARY.md`：原理图外设、芯片清单、引脚映射、工程现状和自检结果
+- `docs/PERIPHERALS.md`：全板外设清单（按电源/存储/通信/显示交互/传感模拟分类，含型号、引脚、作用和实测状态）与引脚对照速查表
 - `docs/LVGL_INTEGRATION.md`：LVGL 接入方式、内存预算、屏幕识别与换屏方法
 - `docs/MINI_CONSOLE.md`：按键版小控制台（菜单 / 状态 / 灯效 / Dino）的结构、按键映射和扩展方法
 - `docs/schematic/STM32-F103ZET6开发板.pdf`：原理图原件归档
