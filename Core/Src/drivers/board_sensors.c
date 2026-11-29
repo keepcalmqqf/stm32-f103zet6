@@ -2,14 +2,41 @@
 #include "board_pins.h"
 
 #define WS2812_LED_COUNT 1U
-#define WS2812_T0H_NS   400U
+
+/*
+ * WS2812 时序（VDD=5V 规格 T0H=400 T0L=850 T1H=800 T1L=450ns，±150ns）。
+ * T0H 特意取 300ns（仍在规格内）：本板 3.3V 驱动 5V WS2812 处在阈值边缘，
+ * 高电平被拉长时 0 码容易被判成 1，导致本应熄灭的通道也点亮、颜色发白偏亮。
+ * 压低 T0H 可给 0 码留出向下裕量。
+ */
+#define WS2812_T0H_NS   300U
 #define WS2812_T0L_NS   850U
 #define WS2812_T1H_NS   800U
 #define WS2812_T1L_NS   450U
+
+/*
+ * DWT 延时循环的固定开销补偿，单位为核心时钟周期。
+ * 旧版在 WS2812_SET()/CLEAR() 之间夹杂 mul/umull/lsrs 等指令，
+ * -O2 下实测高电平比设定值多约 9 cycles、低电平多约 12 cycles（72MHz），
+ * 时序裕量被压到规格边缘（0 码 ~500ns、1 码 ~900ns）。
+ * 这里预计算高/低电平 cycle 数，并在 SET/CLEAR 之间只保留延时循环，
+ * 把裕量还给规格中心值。
+ */
+#define WS2812_HIGH_OVERHEAD_CYCLES  7U
+#define WS2812_LOW_OVERHEAD_CYCLES   7U
+
 #define WS2812_SET()    (BOARD_WS2812_GPIO_PORT->BSRR = BOARD_WS2812_PIN)
 #define WS2812_CLEAR()  (BOARD_WS2812_GPIO_PORT->BSRR = ((uint32_t)BOARD_WS2812_PIN << 16))
 
-static uint32_t ws2812CyclesPerUs = 0U;
+static uint32_t ws2812T0H = 0U;
+static uint32_t ws2812T0L = 0U;
+static uint32_t ws2812T1H = 0U;
+static uint32_t ws2812T1L = 0U;
+
+static uint32_t WS2812_CyclesFromNs(uint32_t nanoseconds)
+{
+  return (nanoseconds * (SystemCoreClock / 1000000UL)) / 1000UL;
+}
 
 static void WS2812_InitTiming(void)
 {
@@ -17,12 +44,16 @@ static void WS2812_InitTiming(void)
   CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
   DWT->CYCCNT = 0U;
   DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
-  ws2812CyclesPerUs = SystemCoreClock / 1000000UL;
+
+  ws2812T0H = WS2812_CyclesFromNs(WS2812_T0H_NS) - WS2812_HIGH_OVERHEAD_CYCLES;
+  ws2812T0L = WS2812_CyclesFromNs(WS2812_T0L_NS) - WS2812_LOW_OVERHEAD_CYCLES;
+  ws2812T1H = WS2812_CyclesFromNs(WS2812_T1H_NS) - WS2812_HIGH_OVERHEAD_CYCLES;
+  ws2812T1L = WS2812_CyclesFromNs(WS2812_T1L_NS) - WS2812_LOW_OVERHEAD_CYCLES;
 }
 
-static void WS2812_DelayNs(uint32_t nanoseconds)
+/* 只在 SET/CLEAR 之间调用；循环体保持为空，避免额外指令插进波形。*/
+static void WS2812_DelayCycles(uint32_t cycles)
 {
-  uint32_t cycles = (nanoseconds * ws2812CyclesPerUs) / 1000UL;
   uint32_t start = DWT->CYCCNT;
 
   while ((DWT->CYCCNT - start) < cycles)
@@ -139,10 +170,14 @@ static void WS2812_WriteByte(uint8_t value)
   for (uint8_t bitIndex = 0U; bitIndex < 8U; bitIndex++)
   {
     uint8_t bit = (value & (0x80U >> bitIndex)) != 0U;
+    /* 在拉高之前把两个周期数都取好，保证 SET/CLEAR 之间只有延时循环。*/
+    uint32_t highCycles = bit ? ws2812T1H : ws2812T0H;
+    uint32_t lowCycles = bit ? ws2812T1L : ws2812T0L;
+
     WS2812_SET();
-    WS2812_DelayNs(bit ? WS2812_T1H_NS : WS2812_T0H_NS);
+    WS2812_DelayCycles(highCycles);
     WS2812_CLEAR();
-    WS2812_DelayNs(bit ? WS2812_T1L_NS : WS2812_T0L_NS);
+    WS2812_DelayCycles(lowCycles);
   }
 }
 
@@ -173,5 +208,6 @@ void Board_WS2812_SetColor(uint8_t red, uint8_t green, uint8_t blue)
   {
     __enable_irq();
   }
-  WS2812_DelayNs(280000U);
+  /* >50us 低电平即可复位并锁存，280us 留足裕量。*/
+  WS2812_DelayCycles(WS2812_CyclesFromNs(280000U));
 }

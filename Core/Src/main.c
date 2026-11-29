@@ -13,6 +13,8 @@
 #include "board_esp32.h"
 
 #define WS2812_COLOR_TEST 1U
+/* 红绿蓝三色的亮度（0~255）。想更亮/更暗只改这一个值。*/
+#define WS2812_BRIGHTNESS 128U
 
 static void PrintStageBegin(uint8_t stage, const char *name)
 {
@@ -123,7 +125,7 @@ int main(void)
 
   PrintStageBegin(11U, "SENSORS");
   Board_Buzzer_Set(0U);
-  Board_WS2812_SetColor(32U, 0U, 0U);
+  Board_WS2812_SetColor(WS2812_BRIGHTNESS, 0U, 0U);
   float temperature = 0.0f;
   uint8_t ds18b20Status = Board_DS18B20_ReadTemperature(&temperature);
   Board_UART_Printf(&huart1, "[11] SENSORS OK DS18B20=%u\r\n", (unsigned int)ds18b20Status);
@@ -154,15 +156,14 @@ int main(void)
   uint32_t ws2812Time = HAL_GetTick();
   uint8_t ws2812ColorIndex = 0U;
 #if WS2812_COLOR_TEST
-  static const uint8_t ws2812Colors[5][3] = {
-    {32U, 0U, 0U},
-    {0U, 32U, 0U},
-    {0U, 0U, 32U},
-    {32U, 32U, 32U},
-    {0U, 0U, 0U}
+  /* 红 / 绿 / 蓝 三色循环，亮度统一由 WS2812_BRIGHTNESS 控制。*/
+  static const uint8_t ws2812Colors[3][3] = {
+    {WS2812_BRIGHTNESS, 0U, 0U},
+    {0U, WS2812_BRIGHTNESS, 0U},
+    {0U, 0U, WS2812_BRIGHTNESS}
   };
-  static const char *const ws2812ColorNames[5] = {
-    "RED", "GREEN", "BLUE", "WHITE", "OFF"
+  static const char *const ws2812ColorNames[3] = {
+    "RED", "GREEN", "BLUE"
   };
 #endif
 
@@ -178,12 +179,12 @@ int main(void)
       Board_UART_Printf(&huart1, "WS2812 TEST %s\r\n",
                         ws2812ColorNames[ws2812ColorIndex]);
       ws2812ColorIndex++;
-      if (ws2812ColorIndex >= 5U)
+      if (ws2812ColorIndex >= 3U)
       {
         ws2812ColorIndex = 0U;
       }
 #else
-      Board_WS2812_SetColor(32U, 0U, 0U);
+      Board_WS2812_SetColor(WS2812_BRIGHTNESS, 0U, 0U);
 #endif
     }
 

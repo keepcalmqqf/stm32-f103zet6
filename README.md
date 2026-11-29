@@ -7,7 +7,7 @@
 - HSE 8 MHz，经 PLL 倍频到 72 MHz，SysTick 1 ms
 - USART1（PA9/PA10）115200 baud，输出分阶段自检日志
 - GPIO、ADC、I2C EEPROM、SPI NOR、FSMC/SRAM/NAND、SDIO、W5500、LLCC68、ESP32、DS18B20、WS2812（LED5，DIN=PG11）等板级驱动
-- 自检时保持 LED3（PA8）绿色常亮；默认开启 `WS2812_COLOR_TEST` 验证模式，LED5（PG11）每秒依次切换红/绿/蓝/白/灭，并从串口打印当前颜色（注意：LED5 原理图供电为 5 V，MCU 输出为 3.3 V，若一直白色需检查逻辑电平）
+- 自检时保持 LED3（PA8）绿色常亮；默认开启 `WS2812_COLOR_TEST` 验证模式，LED5（PG11）每秒依次切换红/绿/蓝，并从串口打印当前颜色（注意：LED5 原理图供电为 5 V，MCU 输出为 3.3 V，若颜色异常需检查逻辑电平）
 - 完成后每 2 秒翻转 PA0 上的 LED-1（低电平点亮）并打印心跳
 - CMake + Ninja 构建，生成 `.elf`、`.hex`、`.bin` 和 `.map`
 
