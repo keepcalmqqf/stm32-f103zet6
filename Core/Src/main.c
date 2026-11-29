@@ -22,6 +22,7 @@
 #include "board_touch.h"
 #include "board_usb_cdc.h"
 #include "app_keys.h"
+#include "app_model.h"
 #include "app_ui.h"
 #include "app_boot.h"
 
@@ -304,6 +305,9 @@ int main(void)
       App_Boot_Start();
       App_Boot_Run();
 
+      /* 数据层：非阻塞采样器，界面只读缓存快照 */
+      App_Model_Init();
+
       App_UI_Init();
       App_Boot_Close();   /* 主菜单已加载，这时删动画屏不会碰到活动屏 */
 
@@ -363,8 +367,9 @@ int main(void)
   {
     if (lvglReady != 0U)
     {
-      /* 按键采样 -> 页面逻辑 -> LVGL 刷新。
+      /* 数据采样（非阻塞）-> 按键采样 -> 页面逻辑 -> LVGL 刷新。
        * 5 ms 的节奏对 4 个键的消抖足够，也不会让界面发卡。*/
+      App_Model_Tick();
       App_Keys_Poll();
       App_UI_Process();
       Board_LVGL_Process();

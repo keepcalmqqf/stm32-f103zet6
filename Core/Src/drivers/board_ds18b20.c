@@ -163,16 +163,8 @@ static uint8_t DS18B20_Crc8(const uint8_t *data, uint8_t length)
   return crc;
 }
 
-uint8_t Board_DS18B20_ReadTemperature(float *temperature)
+uint8_t Board_DS18B20_StartConversion(void)
 {
-  uint8_t scratchpad[9] = {0U};
-  int16_t raw;
-
-  if (temperature == NULL)
-  {
-    return 0U;
-  }
-
   DS18B20_TimingInit();
 
   if (DS18B20_Reset() == 0U)
@@ -181,8 +173,21 @@ uint8_t Board_DS18B20_ReadTemperature(float *temperature)
   }
   DS18B20_WriteByte(DS18B20_ROM_SKIP);
   DS18B20_WriteByte(DS18B20_CMD_CONVERT_T);
+  return 1U;
+}
 
-  HAL_Delay(DS18B20_CONVERSION_MS);
+uint8_t Board_DS18B20_ReadScratchpad(float *temperature)
+{
+  uint8_t scratchpad[9] = {0U};
+  int16_t raw;
+  float value;
+
+  if (temperature == NULL)
+  {
+    return 0U;
+  }
+
+  DS18B20_TimingInit();
 
   if (DS18B20_Reset() == 0U)
   {
@@ -202,6 +207,27 @@ uint8_t Board_DS18B20_ReadTemperature(float *temperature)
   }
 
   raw = (int16_t)(((uint16_t)scratchpad[1] << 8) | (uint16_t)scratchpad[0]);
-  *temperature = (float)raw / 16.0f;
+  value = (float)raw / 16.0f;
+  *temperature = value;
+  return 1U;
+}
+
+uint8_t Board_DS18B20_ReadTemperature(float *temperature)
+{
+  float value = 0.0f;
+
+  if (Board_DS18B20_StartConversion() == 0U)
+  {
+    return 0U;
+  }
+
+  HAL_Delay(DS18B20_CONVERSION_MS);
+
+  if (Board_DS18B20_ReadScratchpad(&value) == 0U)
+  {
+    return 0U;
+  }
+
+  *temperature = value;
   return 1U;
 }

@@ -90,9 +90,9 @@
 | 08 | W5500 | **FAIL**：`version=0x00`；DIAG 显示 CS/RST 空闲高、MISO 上拉能到 1、加下拉变 0、18M/9M/4.5M 三种速率读回全 0、写读回也 0 → 线上没有芯片在驱动，属硬件（未焊/未供电） |
 | 09 | LLCC68 | **通过**：`status=0x22 mode=2`；最小发包 `TX OK irq=0x0001`（470 MHz / SF9 / BW125 / -9 dBm / 8 字节） |
 | 10 | NAND | 通过，ID=`EF F1 00 95`；MspInit 只配 NAND 自己的脚，不再抢 LoRa/ESP32 |
-| 11 | DS18B20 / LED3 / LED5 | DS18B20 用 DWT 做 1-Wire 时序 + 存在脉冲 + CRC 校验，串口打印实际温度；LED3 绿色常亮；LED5 三色显示已验证正常，进入界面后作为待机微光，在「RAINBOW LIGHT」页面跟随色轮变色（亮度 1/8） |
+| 11 | DS18B20 / LED3 / LED5 | DS18B20 用 DWT 做 1-Wire 时序 + 存在脉冲 + CRC 校验，串口打印实际温度；LED3 绿色常亮；LED5 三色显示已验证正常，进入界面后作为待机微光，在 `LIGHT` 页跟随选中的档位变色（亮度 1/8） |
 | 12 | SDIO / SD | 卡座 CD 改内部上拉后能正确判断空卡槽（`SKIP no card`）；插卡后按约 391 kHz（`ClockDiv=0xB4`，SDIOCLK=HCLK=72 MHz）做 1 位识别，失败会打印 HAL 错误码 |
-| 13 | LCD / LVGL | 通过：3.5 寸 ILI9486 320×480 已点亮。串口先打印 `LCD OK`、`BL 100%`、`PROBE`（总线回读）、`LVGL OK`、`I2C1 devices`、`TP WIRE`；屏幕点亮后不再做背光渐变和纯色刷屏，第一眼就是约 2.9 s 开机动画（`[BOOT] splash start/done`，任意键可跳过），随后进入按键版 `MINI ARCADE` 主菜单（主菜单 / Dino / 彩虹灯 / 状态页）。触摸无设备，全部用 K1~K4 操作 |
+| 13 | LCD / LVGL | 通过：3.5 寸 ILI9486 320×480 已点亮。串口先打印 `LCD OK`、`BL 100%`、`PROBE`（总线回读）、`LVGL OK`、`I2C1 devices`、`TP WIRE`；屏幕点亮后不再做背光渐变和纯色刷屏，第一眼就是约 2.9 s 开机动画（`[BOOT] splash start/done`，任意键可跳过），随后进入设备面板首页（运行时长 + 温度/电压/4-20 mA 三格指标 + 5 个入口），详见 `docs/DASHBOARD.md`。触摸无设备，全部用 K1~K4 操作 |
 | 14 | USB CDC | 驱动就绪：`init=0`、状态机随主机走（插上数据线后为 `state=3 ready=1`）。未插 USB 线时打印 `state=4`（SUSPENDED），属正常；用 PC 打开对应 COM 口，敲什么回什么 |
 
 完成后每 2 秒翻转 PA0 上的 LED-1 并打印 `HEARTBEAT`。
@@ -138,7 +138,7 @@
 6. **USB-UART**：板上没有 USB-UART 芯片。调试可以走 UART1（外接 USB-TTL 到 `CN1`），也可以直接用板载 USB1 口的 CDC 虚拟串口（见「第四轮：USB CDC」）。
 7. **WS2812 固定显示白色（已解决）**：根因是位时序驱动在 `-O2` 下，编译器将 `mul`/`umull` 等计算插入 `SET`/`CLEAR` 之间，使 0 码高电平被拉长到判定边界，本应熄灭的通道被误判为 1，三色混合呈白色。修复措施：预计算高低电平周期数、SET/CLEAR 之间仅保留 DWT 延时循环、T0H 从 400 ns 调整为 300 ns。5 V 供电与 3.3 V MCU 的电平差异会压缩裕量，但实测非根因，未增加硬件电平转换。相关代码：`Core/Src/drivers/board_ws2812.c`。
 8. **LCD 读 ID 不可靠（已绕过）**：本板用 `0xD3` 读 ID，回读值等于刚写入的命令字节（例如 `0xD3D3`），说明读通路拿不到控制器响应，而写通路正常。现在固定 `BOARD_LCD_PANEL_FORCE = ILI9486` 直接走初始化表；换屏时改回 `BOARD_LCD_PANEL_AUTO`，并看串口 `PROBE` 行判断故障：回读等于写入说明总线上没人驱动，A10 与 A16 两组回读不同说明 RS 实际不是 A10。相关代码：`board_lcd.c`、`board_lcd_panels.c`。
-9. **触摸未解决**：3.5 寸模块是 4 线电阻屏，没有 GT911 类控制芯片，I2C1 扫不到任何设备（`TP WIRE` 可看 SCL/SDA 是否被模块上拉）。当前界面全部由 KEY1~KEY4 操作（LVGL `LV_INDEV_TYPE_KEYPAD` + `lv_group`，见 `docs/MINI_CONSOLE.md`），不依赖触摸。后续二选一：ADC 采 X+/Y+ 做四线电阻坐标，或外接 XPT2046 小板（SPI）。`board_touch.c` 里的 GT911 驱动与扫描/诊断接口暂时保留。
+9. **触摸未解决**：3.5 寸模块是 4 线电阻屏，没有 GT911 类控制芯片，I2C1 扫不到任何设备（`TP WIRE` 可看 SCL/SDA 是否被模块上拉）。当前界面全部由 KEY1~KEY4 操作（LVGL `LV_INDEV_TYPE_KEYPAD` + `lv_group`，见 `docs/DASHBOARD.md`），不依赖触摸。后续二选一：ADC 采 X+/Y+ 做四线电阻坐标，或外接 XPT2046 小板（SPI）。`board_touch.c` 里的 GT911 驱动与扫描/诊断接口暂时保留。
 10. **扫描方向与颜色**：ILI 系列 `madctl` 当前 `0x48`（竖屏 320×480）。上下或左右翻转就改这一个字节（`0x00/0x20/0x40/0x60/0x80/0xA0/0xC0/0xE0`）；红蓝反了再加 `0x08`（BGR）。
 
 ## 常用命令

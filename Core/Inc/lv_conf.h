@@ -27,7 +27,7 @@
 #define LV_USE_STDLIB_STRING LV_STDLIB_BUILTIN
 #define LV_USE_STDLIB_SPRINTF LV_STDLIB_BUILTIN
 
-#define LV_MEM_SIZE (28U * 1024U)          /*[bytes]*/
+#define LV_MEM_SIZE (32U * 1024U)          /*[bytes]*/
 #define LV_MEM_ADR 0x0                     /*0: 由 LVGL 自行定义静态数组*/
 
 /*====================
