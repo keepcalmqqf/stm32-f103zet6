@@ -2,19 +2,25 @@
 #include "board_gpio.h"
 #include "board_uart.h"
 #include "board_adc.h"
-#include "board_i2c_eeprom.h"
-#include "board_spi_flash.h"
+#include "board_i2c.h"
+#include "board_eeprom.h"
+#include "board_spi.h"
+#include "board_w25q.h"
+#include "board_gd25q.h"
 #include "board_fsmc.h"
+#include "board_sram.h"
 #include "board_w5500.h"
 #include "board_lora.h"
-#include "board_sensors.h"
+#include "board_buzzer.h"
+#include "board_ds18b20.h"
+#include "board_ws2812.h"
 #include "board_sd.h"
 #include "board_nand.h"
 #include "board_esp32.h"
 
 #define WS2812_COLOR_TEST 1U
 /* 红绿蓝三色的亮度（0~255）。想更亮/更暗只改这一个值。*/
-#define WS2812_BRIGHTNESS 128U
+#define WS2812_BRIGHTNESS 24U
 
 static void PrintStageBegin(uint8_t stage, const char *name)
 {
@@ -69,7 +75,7 @@ int main(void)
   Board_UART_Printf(&huart1, "[05] ADC1 OK raw=%lu\r\n", (unsigned long)Board_ADC_ReadRaw());
 
   PrintStageBegin(6U, "SPI1/NOR");
-  Board_NORFlash_Init();
+  Board_SPI1_Init();
   uint32_t w25qId = Board_W25Q_ReadId();
   uint32_t gd25qId = Board_GD25Q_ReadId();
   Board_UART_Printf(&huart1, "[06] SPI1/NOR OK W25Q=%06lX GD25Q=%06lX\r\n",

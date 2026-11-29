@@ -1,7 +1,6 @@
 #include "board_lora.h"
 #include "board_pins.h"
-
-extern SPI_HandleTypeDef hspi1;
+#include "board_spi.h"
 
 void Board_LoRa_Init(void)
 {

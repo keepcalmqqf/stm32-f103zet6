@@ -76,19 +76,3 @@ void Board_FSMC_Init(void)
     Error_Handler();
   }
 }
-
-void Board_SRAM_Write16(uint32_t offset, uint16_t value)
-{
-  BOARD_SRAM_BASE[offset >> 1] = value;
-}
-
-uint16_t Board_SRAM_Read16(uint32_t offset)
-{
-  return BOARD_SRAM_BASE[offset >> 1];
-}
-
-void Board_LCD_WriteReg(uint16_t reg, uint16_t value)
-{
-  BOARD_LCD_REG = reg;
-  BOARD_LCD_DATA = value;
-}
