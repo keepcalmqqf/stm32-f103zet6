@@ -28,7 +28,10 @@ void Board_SPI1_Init(void)
   hspi1.Init.CLKPolarity = SPI_POLARITY_LOW;
   hspi1.Init.CLKPhase = SPI_PHASE_1EDGE;
   hspi1.Init.NSS = SPI_NSS_SOFT;
-  hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_4;
+  /* SPI1 挂了三家：W25Q32(PC13) / GD25Q32(PC14，板上未连线) / LLCC68(PE6)。
+   * LLCC68(SX126x) 的 SPI 上限 16 MHz，所以按 72/8 = 9 MHz 跑，
+   * 原来的 18 MHz 超规格，读寄存器容易全 0。W25Q32 支持 104 MHz，不受影响。 */
+  hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_8;
   hspi1.Init.FirstBit = SPI_FIRSTBIT_MSB;
   hspi1.Init.TIMode = SPI_TIMODE_DISABLE;
   hspi1.Init.CRCCalculation = SPI_CRCCALCULATION_DISABLE;

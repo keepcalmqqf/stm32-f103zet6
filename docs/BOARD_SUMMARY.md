@@ -19,14 +19,14 @@
 | NOR Flash | `W25Q32JVSSIQ` | SPI1，CS=PC13 |
 | NOR Flash | `GD25Q32ESIGR` | SPI1，CS=PC14 |
 | NAND Flash | `W29N01HVSINA` | FSMC Bank2 / NCE2 |
-| SD 卡 | SDIO 卡座 | PC8-PC12、PD2、PG8 卡检测 |
+| SD 卡 | SDIO 卡座 | PC8-PC12、PD2、PG8 卡检测（CD 需上拉） |
 | 以太网 | `W5500` + `HR911105A` | SPI2，CS=PG7，INT=PG6，RST=PD3 |
 | Wi-Fi/BLE | `ESP32-C3FN4` | USART2，PA2/PA3，EN=PE4 |
-| LoRa | `LLCC68` + `MXD8621C` | SPI1，CS=PE6，RST=PE2，BUSY=PE5，TXEN=PG13，RXEN=PG14 |
+| LoRa | `LLCC68` + `MXD8621C` | SPI1，CS=PG14，RST=PG13，BUSY=PE2，TXEN=PE6，RXEN=PE5（第 13 页对照表） |
 | 显示 | TFT-LCD 3.5 寸 `ILI9486`，320×480 | 40P 接口，FSMC NE4 16 位并口，RS=A10，RST=PG15，背光=PB0；触摸为 4 线电阻屏，模块无触摸控制芯片 |
-| 传感器 | `DS18B20` | 单总线，PB1 |
+| 传感器 | `DS18B20` | 单总线，PC3（18B20-DATA，10k 上拉） |
 | RGB LED | LED5 / `WS2812` | PG11 |
-| 其他 | 蜂鸣器、4 按键、LED-1、LED-3 | PC3、PF11/PF10/PF9/PF8、PA0、PA8 |
+| 其他 | 蜂鸣器、4 按键、LED-1、LED-3 | 蜂鸣器 PB1（AO3400A 低边开关）、PF11/PF10/PF9/PF8、PA0、PA8 |
 | 模拟量 | ADC1_IN10 | PC0，板上有 0-3.3 V / 4-20 mA 采集接口 |
 
 注意：原理图第 3 页标题写的是 SDRAM，但器件型号 `IS62WV51216BLL` 实际是 SRAM。当前原理图中没有找到 CAN/RS485 收发器，也没有板载 USB-UART 芯片。
@@ -40,8 +40,8 @@
 | W25Q CS | PC13 |
 | GD25Q CS | PC14 |
 | KEY1-KEY4 | PF11、PF10、PF9、PF8 |
-| Buzzer | PC3 |
-| DS18B20 | PB1 |
+| Buzzer | PB1 |
+| DS18B20 | PC3 |
 | WS2812 / LED5 | PG11 |
 | USART1 | PA9/PA10，115200 |
 | USART2 / ESP32 | PA2/PA3 |
@@ -49,7 +49,7 @@
 | SPI1 | PA5/PA6/PA7 |
 | SPI2 | PB13/PB14/PB15 |
 | W5500 | CS=PG7，INT=PG6，RST=PD3 |
-| LLCC68 | CS=PE6，RST=PE2，BUSY=PE5，TXEN=PG13，RXEN=PG14 |
+| LLCC68 | CS=PG14，RST=PG13，BUSY=PE2，TXEN=PE6，RXEN=PE5 |
 | SD CD | PG8 |
 | LCD 片选 / RS | FSMC_NE4=PG12，FSMC_A10=PG0（16 位并口，数据 D0-D15） |
 | LCD RST / 背光 | PG15 / PB0 |
@@ -82,23 +82,39 @@
 | 03 | UART2 / ESP32 EN | 通过，ESP_EN=1 |
 | 04 | I2C2 / EEPROM | 通过，写读回 `11 22 33 44` |
 | 05 | ADC1 | 通过，读取 ADC1_IN10 原始值（随输入信号变化） |
-| 06 | SPI1 / W25Q | 通过，ID=`EF4016` |
-| 07 | FSMC / SRAM | 通过，当前以 8 位 FSMC 配置读写正确 |
-| 08 | W5500 | 初始化不卡死，版本寄存器读数为 `0x00` |
-| 09 | LLCC68 | 初始化不卡死，寄存器读数为 `0x00` |
-| 10 | NAND | 通过，ID=`EF F1 00 95` |
-| 11 | DS18B20 / LED3 / LED5 | DS18B20 检测到器件，LED3 绿色常亮；LED5 三色显示已验证正常；进入界面后作为待机微光，在「RAINBOW LIGHT」页面跟随色轮变色（亮度 1/8） |
-| 12 | SDIO / SD | 当前无卡，跳过 |
+| 06 | SPI1 / W25Q | 通过，ID=`EF4016`；GD25Q 已确认未连线，移出自检 |
+| 07 | FSMC / SRAM | **通过**：16 位总线，整片 1 MB 棋盘测试 `errors=0` |
+| 08 | W5500 | **FAIL**：`version=0x00`；DIAG 显示 CS/RST 空闲高、MISO 上拉能到 1、加下拉变 0、18M/9M/4.5M 三种速率读回全 0、写读回也 0 → 线上没有芯片在驱动，属硬件（未焊/未供电） |
+| 09 | LLCC68 | **通过**：`status=0x22 mode=2 busy_released=1`（引脚按第 13 页对照表改正后） |
+| 10 | NAND | 通过，ID=`EF F1 00 95`；MspInit 只配 NAND 自己的脚，不再抢 LoRa/ESP32 |
+| 11 | DS18B20 / LED3 / LED5 | DS18B20 用 DWT 做 1-Wire 时序 + 存在脉冲 + CRC 校验，串口打印实际温度；LED3 绿色常亮；LED5 三色显示已验证正常，进入界面后作为待机微光，在「RAINBOW LIGHT」页面跟随色轮变色（亮度 1/8） |
+| 12 | SDIO / SD | 卡座 CD 改内部上拉后能正确判断空卡槽（`SKIP no card`）；插卡后做 400 kHz 1 位识别，失败会打印 HAL 错误码 |
 | 13 | LCD / LVGL | 通过：3.5 寸 ILI9486 320×480 已点亮。串口先打印 `LCD OK`、`PROBE`（总线回读）、`LVGL OK`、`I2C1 devices`、`TP WIRE`；屏幕上依次闪背光、刷红/绿/蓝，再进入按键版 `MINI ARCADE` 主菜单（主菜单 / Dino / 彩虹灯 / 状态页）。触摸无设备，全部用 K1~K4 操作 |
 
 完成后每 2 秒翻转 PA0 上的 LED-1 并打印 `HEARTBEAT`。
 
+## 本轮修正（对照原理图）
+
+1. **蜂鸣器和 DS18B20 引脚原来接反了**：第 8 页 `BUZZER-EN` = PB1（AO3400A 栅极），`18B20-DATA` = PC3（H9 插座 + R20 10k 上拉）。`board_pins.h` 已对调，之前“测温度”实际在拨蜂鸣器 MOS 管、“蜂鸣”实际在拉 DS18B20 数据线。
+2. **NAND 的 `HAL_NAND_MspInit` 把 PE0~PE15 全配成 FSMC 复用**，把 PE2/PE4/PE5/PE6（LORA-RST / ESP32-EN / LORA-BUSY / LORA-CS）从 GPIO 抢走。现在只配 D0~D7、NOE/NWE/NWAIT、NCE2、ALE/CLE。
+3. **`Board_FSMC_Init` 把 PG13/PG14 配成 A24/A25**（板子上是 LORA-TXEN/RXEN），每次刷屏都会带着翻转；同时漏了 A6~A9（PF12~PF15）和 A16（PD11），SRAM 实际只有前 128 字节可信。引脚表已收敛。
+4. **DS18B20 驱动重写**：原来用 `HAL_Delay(1)` 当 1 µs，读时隙 1 ms，采样点早过了有效窗口，且从不检查存在脉冲、永远返回成功。现在用 DWT 计数做 µs 级时序，加存在脉冲判断和 Dallas CRC8。
+5. **W5500 / LLCC68 驱动**按芯片手册修正（见下）。
+6. **性能**：LCD 写时序 111 ns → 69 ns；LVGL 绘图缓冲从 19.2 KB 降到 12.8 KB（条带 12 → 20 行）；刷屏循环 8 像素展开；LVGL 关掉未用的像素格式，Flash 从约 396 KB 降到约 333 KB，静态 RAM 从约 50.8 KB 降到约 44.3 KB。
+
+## 第二轮修正（上板实测后）
+
+1. **LLCC68 的 CS/RST/BUSY 与 TXEN/RXEN 整体错位**：第 13 页右下角的「网络 ↔ MCU 引脚」对照表写明 `LORA-CS=PG14`、`LORA-RST=PG13`、`LORA-BUSY=PE2`、`LORA-TXEN=PE6`、`LORA-RXEN=PE5`，旧代码写的是 PE6/PE2/PE5/PG13/PG14。因为 RXEN 在板上经 R58 上拉到 3V3，旧代码读“BUSY”实际读到的是 RXEN 的高电平，所以永远超时。改完后 `status=0x22`、`mode=2`（STDBY_RC）一次点亮。复位后的 BUSY 等待窗口同时从 50 ms 放宽到 200 ms。
+2. **SD 卡检测（CD）极性配错**：`GPIO_Init` 里 SD_CD 沿用了 KEY3/4 的**下拉**，空卡槽也读成 0，导致每次都当“有卡”去初始化并报 `status=1`。改成上拉（触点接 GND，插入=0/空=1），现在空卡槽直接 `SKIP no card`。
+3. **SDIO 总线加了内部上拉**：板上 CMD/DAT 没有外部上拉，识别阶段必然 CRC 错；PC8~PC12、PD2 改为 `GPIO_PULLUP`，并在每次重试前 `HAL_SD_DeInit` 把状态清回 RESET。
+4. **自检加了分层诊断行**：`[08] DIAG`（CS/RST 电平、MISO 上下拉探针、三种 SPI 速率读版本、写读回）与 `[09] DIAG`（CS/RST 电平、BUSY 上下拉探针、复位后 BUSY、慢速 GetStatus），失败时不用猜是代码还是硬件。
+
 ## 已知问题与后续计划
 
-1. **SRAM 位宽**：原理图器件是 16 bit `IS62WV51216BLL`，但当前只有将 FSMC 配成 8 bit 时读写测试稳定通过。16 bit 模式下的 NBL0/NBL1 与地址线配置仍需继续校正。相关代码：`Core/Src/drivers/board_fsmc.c`。
-2. **GD25Q32**：目前读 ID 为 `000000`，需要检查 PC14 片选、SPI 模式、WP/HOLD 引脚状态。
-3. **W5500**：版本寄存器读数为 `0x00`。W5500 SPI 帧格式应按 `ADDR[15:8] | (CTRL<<3) | OP` 编码，当前驱动仍待修正。
-4. **LLCC68**：寄存器读数为 `0x00`，需确认复位释放、BUSY 等待和 SPI 模式。
+1. **SRAM 位宽（已通过）**：硬件是 16 位 `IS62WV51216BLL`（第 3 页，A0~A18、NBL0→UB#、NBL1→LB#）。改成 16 位总线并补齐 A6~A9/A16~A18 后，上板整片 1 MB 棋盘测试 `errors=0`。注意该页 UB#/LB# 与 NBL0/NBL1 是交叉接的，半字访问没影响，将来做字节访问要自己换序。
+2. **GD25Q32（硬件缺线，不再处理）**：第 5 页 U5 的 8 个脚全部悬空，PC14 还接着 32.768 kHz LSE 晶振，读不到 ID 是必然结果。要用得改板飞线。
+3. **W5500（软件侧已正确，硬件无响应）**：SPI 帧已改为 4 字节 `addrH addrL ctrl data`，控制字 = `BSB<<3 | RWB`，版本寄存器读 `0x0039`。实测 `version=0x00`，且 DIAG 显示：CS=PG7 空闲高、RST=PD3 空闲高、MISO(PB14) 内部上拉读到 1、内部下拉读到 0（说明线上没有芯片驱动）、18 MHz/9 MHz/4.5 MHz 三种速率全读 0、向 `0x001E` 写 0xA5 读回仍是 0。软件能做的都做了，下一步只能查硬件：量 U7 的 VDD(28 脚)/AVDD 是否 3.3 V、芯片是否焊上、PG7 与 U7 的 SCSn(32 脚) 是否导通。
+4. **LLCC68（已通过）**：引脚按第 13 页对照表重排后一次点亮，`GetStatus=0x22`、模式 2（STDBY_RC）。后续要发包时，TXEN/RXEN 也已经是 PE6/PE5，可直接按 SX126x 手册写 SetStandby → SetPacketType → SetRfFrequency 流程。
 5. **PC13 用途**：PC13 用于 W25Q 片选，板载 LED-1 使用 PA0；升级旧固件时需注意该引脚映射已修正。
 6. **USB-UART**：板上没有 USB-UART 芯片，调试时需外接 USB-TTL 到 `CN1` 的 UART1 接口。
 7. **WS2812 固定显示白色（已解决）**：根因是位时序驱动在 `-O2` 下，编译器将 `mul`/`umull` 等计算插入 `SET`/`CLEAR` 之间，使 0 码高电平被拉长到判定边界，本应熄灭的通道被误判为 1，三色混合呈白色。修复措施：预计算高低电平周期数、SET/CLEAR 之间仅保留 DWT 延时循环、T0H 从 400 ns 调整为 300 ns。5 V 供电与 3.3 V MCU 的电平差异会压缩裕量，但实测非根因，未增加硬件电平转换。相关代码：`Core/Src/drivers/board_ws2812.c`。
@@ -120,3 +136,4 @@ STM32_Programmer_CLI -c "port=SWD freq=4000" -w build/Debug/stm32-f103zet6.hex -
 $port = [System.IO.Ports.SerialPort]::new('COM3', 115200)
 $port.Open()
 ```
+

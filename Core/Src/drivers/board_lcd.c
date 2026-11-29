@@ -60,7 +60,9 @@ static uint8_t Board_LCD_FSMC_Init(void)
   FSMC_NORSRAM_TimingTypeDef write_timing = {0};
 
   /* 读时序按 ILI 系列最慢的读周期取：4 + 30 个 HCLK 约 470 ns（72 MHz）。
-   * 读只用于识别控制器，慢一点不影响刷新；写时序按 8080 的 66 ns 下限取。 */
+   * 读只用于识别控制器，慢一点不影响刷新。写时序按 8080 的 66 ns 下限：
+   * ADDSET=0 + DATAST=3 → (0+1)+(3+1) = 5 HCLK ≈ 69 ns，比原来的 111 ns 快 1.6 倍，
+   * 整屏 320x480 从约 17 ms 降到约 11 ms。 */
   read_timing.AddressSetupTime = 4U;
   read_timing.AddressHoldTime = 1U;
   read_timing.DataSetupTime = 30U;
@@ -69,9 +71,9 @@ static uint8_t Board_LCD_FSMC_Init(void)
   read_timing.DataLatency = 0U;
   read_timing.AccessMode = FSMC_ACCESS_MODE_A;
 
-  write_timing.AddressSetupTime = 1U;
+  write_timing.AddressSetupTime = 0U;
   write_timing.AddressHoldTime = 1U;
-  write_timing.DataSetupTime = 5U;
+  write_timing.DataSetupTime = 3U;
   write_timing.BusTurnAroundDuration = 0U;
   write_timing.CLKDivision = 0U;
   write_timing.DataLatency = 0U;
@@ -254,6 +256,20 @@ void Board_LCD_BlitRect(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1,
   BOARD_LCD_REG = (s_info.cmd_16bit != 0U) ? 0x2C00U : 0x002CU;
 
   count = (uint32_t)(x1 - x0 + 1U) * (uint32_t)(y1 - y0 + 1U);
+  /* 一次展开 8 个像素，主要是省循环判断和指针自增的指令开销，
+   * 写口本身还是 16 位 halfword，不改变总线时序。 */
+  while (count >= 8U)
+  {
+    *dat = *pixels++;
+    *dat = *pixels++;
+    *dat = *pixels++;
+    *dat = *pixels++;
+    *dat = *pixels++;
+    *dat = *pixels++;
+    *dat = *pixels++;
+    *dat = *pixels++;
+    count -= 8U;
+  }
   while (count-- != 0U)
   {
     *dat = *pixels++;
@@ -274,6 +290,18 @@ void Board_LCD_Clear(uint16_t color)
   BOARD_LCD_REG = (s_info.cmd_16bit != 0U) ? 0x2C00U : 0x002CU;
 
   count = (uint32_t)s_info.width * (uint32_t)s_info.height;
+  while (count >= 8U)
+  {
+    *dat = color;
+    *dat = color;
+    *dat = color;
+    *dat = color;
+    *dat = color;
+    *dat = color;
+    *dat = color;
+    *dat = color;
+    count -= 8U;
+  }
   while (count-- != 0U)
   {
     *dat = color;

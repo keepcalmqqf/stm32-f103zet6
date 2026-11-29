@@ -20,16 +20,20 @@ void HAL_NAND_MspInit(NAND_HandleTypeDef *hnandHandle)
   gpio.Mode = GPIO_MODE_AF_PP;
   gpio.Pull = GPIO_NOPULL;
   gpio.Speed = GPIO_SPEED_FREQ_HIGH;
+
+  /* 只配 NAND 真正用到的脚，别把邻居抢走：
+   *   PD0/PD1   = D2/D3        PD4/PD5 = NOE/NWE      PD6 = NWAIT
+   *   PD7       = NCE2         PD11/PD12 = ALE/CLE(A16/A17)
+   *   PD14/PD15 = D0/D1        PE7~PE10 = D4~D7
+   * 注意：PE2=LORA-RST、PE4=ESP32-EN、PE5=LORA-BUSY、PE6=LORA-CS，
+   * 旧代码把 GPIOE 0~15 全配成复用，NAND 初始化后 LoRa/ESP32 的控制脚
+   * 会被 FSMC 地址线接管。 */
   gpio.Pin = GPIO_PIN_0 | GPIO_PIN_1 | GPIO_PIN_4 | GPIO_PIN_5 |
-             GPIO_PIN_6 | GPIO_PIN_7 | GPIO_PIN_8 | GPIO_PIN_9 |
-             GPIO_PIN_10 | GPIO_PIN_11 | GPIO_PIN_12 | GPIO_PIN_13 |
+             GPIO_PIN_6 | GPIO_PIN_7 | GPIO_PIN_11 | GPIO_PIN_12 |
              GPIO_PIN_14 | GPIO_PIN_15;
   HAL_GPIO_Init(GPIOD, &gpio);
 
-  gpio.Pin = GPIO_PIN_0 | GPIO_PIN_1 | GPIO_PIN_2 | GPIO_PIN_3 |
-             GPIO_PIN_4 | GPIO_PIN_5 | GPIO_PIN_6 | GPIO_PIN_7 |
-             GPIO_PIN_8 | GPIO_PIN_9 | GPIO_PIN_10 | GPIO_PIN_11 |
-             GPIO_PIN_12 | GPIO_PIN_13 | GPIO_PIN_14 | GPIO_PIN_15;
+  gpio.Pin = GPIO_PIN_7 | GPIO_PIN_8 | GPIO_PIN_9 | GPIO_PIN_10;
   HAL_GPIO_Init(GPIOE, &gpio);
 }
 

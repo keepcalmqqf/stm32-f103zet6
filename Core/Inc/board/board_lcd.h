@@ -42,7 +42,8 @@ typedef enum
 #define BOARD_LCD_PANEL_FORCE BOARD_LCD_PANEL_ILI9486
 #endif
 
-/* 自动识别失败时使用的控制器，同时也是 LVGL 静态绘图缓冲的上限依据。 */
+/* 自动识别失败时使用的控制器（同时也是面板尺寸的上限参考）。
+ * 注意：LVGL 绘图缓冲不再按 BOARD_LCD_MAX_WIDTH 分配，见 board_lvgl.c。 */
 #ifndef BOARD_LCD_FALLBACK_PANEL
 #define BOARD_LCD_FALLBACK_PANEL BOARD_LCD_PANEL_ILI9486
 #endif

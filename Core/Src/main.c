@@ -6,7 +6,6 @@
 #include "board_eeprom.h"
 #include "board_spi.h"
 #include "board_w25q.h"
-#include "board_gd25q.h"
 #include "board_fsmc.h"
 #include "board_sram.h"
 #include "board_w5500.h"
@@ -81,39 +80,81 @@ int main(void)
   PrintStageBegin(6U, "SPI1/NOR");
   Board_SPI1_Init();
   uint32_t w25qId = Board_W25Q_ReadId();
-  uint32_t gd25qId = Board_GD25Q_ReadId();
-  Board_UART_Printf(&huart1, "[06] SPI1/NOR OK W25Q=%06lX GD25Q=%06lX\r\n",
-                    (unsigned long)w25qId, (unsigned long)gd25qId);
+  /* 原理图第 5 页的 GD25Q32(U5) 八个脚全是悬空，板上等于没有，不再做自检 */
+  Board_UART_Printf(&huart1, "[06] SPI1/NOR OK W25Q=%06lX (GD25Q 未连线，跳过)\r\n",
+                    (unsigned long)w25qId);
 
   PrintStageBegin(7U, "FSMC/SRAM");
   Board_FSMC_Init();
-  uint16_t sramPattern[4] = {0xA55AU, 0x5AA5U, 0x1234U, 0x5678U};
-  uint8_t sramErrors = 0U;
-  uint16_t sramReadback[4] = {0U};
-  for (uint8_t index = 0U; index < 4U; index++)
+  /* 整片 512K x 16 走一遍：写入 i^0x5A5A 再读回比对，
+   * A0~A18 任意一根没接好或地址别名都会在这里暴露。 */
   {
-    uint32_t sramOffset = (uint32_t)index * 2U;
-    Board_SRAM_Write16(sramOffset, sramPattern[index]);
-    sramReadback[index] = Board_SRAM_Read16(sramOffset);
-    if (sramReadback[index] != sramPattern[index])
+    volatile uint16_t *sram = BOARD_SRAM_BASE;
+    uint32_t sramErrors = 0U;
+    uint32_t index;
+
+    for (index = 0U; index < (512U * 1024U); index++)
     {
-      sramErrors++;
+      sram[index] = (uint16_t)(index ^ 0x5A5AU);
     }
+    for (index = 0U; index < (512U * 1024U); index++)
+    {
+      if (sram[index] != (uint16_t)(index ^ 0x5A5AU))
+      {
+        sramErrors++;
+        if (sramErrors > 8U)
+        {
+          break;
+        }
+      }
+    }
+    Board_UART_Printf(&huart1,
+                      "[07] FSMC/SRAM 16bit %s errors=%lu head=%04X,%04X,%04X,%04X tail=%04X\r\n",
+                      (sramErrors == 0U) ? "OK" : "FAIL",
+                      (unsigned long)sramErrors,
+                      (unsigned int)sram[0], (unsigned int)sram[1],
+                      (unsigned int)sram[2], (unsigned int)sram[3],
+                      (unsigned int)sram[(512U * 1024U) - 1U]);
   }
-  Board_UART_Printf(&huart1, "[07] FSMC/SRAM OK errors=%u read=%04X,%04X,%04X,%04X\r\n",
-                    (unsigned int)sramErrors,
-                    (unsigned int)sramReadback[0],
-                    (unsigned int)sramReadback[1],
-                    (unsigned int)sramReadback[2],
-                    (unsigned int)sramReadback[3]);
 
   PrintStageBegin(8U, "W5500");
   Board_W5500_Init();
-  Board_UART_Printf(&huart1, "[08] W5500 OK version=0x%02X\r\n", (unsigned int)Board_W5500_ReadReg(0x001FU));
+  {
+    uint8_t w5500Version = Board_W5500_ReadReg(BOARD_W5500_REG_VERSION);
+    uint8_t w5500Phy = Board_W5500_ReadReg(0x002EU);
+    Board_UART_Printf(&huart1, "[08] W5500 %s version=0x%02X PHYCFGR=0x%02X\r\n",
+                      (w5500Version == BOARD_W5500_VERSION_VAL) ? "OK" : "FAIL",
+                      (unsigned int)w5500Version, (unsigned int)w5500Phy);
+
+    Board_W5500_Diag w5500Diag;
+    Board_W5500_Diagnose(&w5500Diag);
+    Board_UART_Printf(&huart1,
+                      "[08] DIAG cs=%u rst=%u miso_pu=%u miso_pd=%u ver[18M/9M/4.5M]=%02X/%02X/%02X wr=%02X\r\n",
+                      (unsigned int)w5500Diag.cs_level, (unsigned int)w5500Diag.rst_level,
+                      (unsigned int)w5500Diag.miso_pullup, (unsigned int)w5500Diag.miso_pulldown,
+                      (unsigned int)w5500Diag.version_18m, (unsigned int)w5500Diag.version_9m,
+                      (unsigned int)w5500Diag.version_4500k, (unsigned int)w5500Diag.write_readback);
+  }
 
   PrintStageBegin(9U, "LLCC68");
   Board_LoRa_Init();
-  Board_UART_Printf(&huart1, "[09] LLCC68 OK reg00=0x%02X\r\n", (unsigned int)Board_LoRa_ReadReg(0x00U));
+  {
+    uint8_t loraStatus = Board_LoRa_GetStatus();
+    uint8_t loraReady = Board_LoRa_IsReady();
+    uint8_t loraMode = (uint8_t)((loraStatus >> 4) & 0x07U);
+    Board_UART_Printf(&huart1, "[09] LLCC68 %s status=0x%02X mode=%u busy_released=%u\r\n",
+                      ((loraReady != 0U) && (loraStatus != 0x00U)) ? "OK" : "FAIL",
+                      (unsigned int)loraStatus, (unsigned int)loraMode,
+                      (unsigned int)loraReady);
+
+    Board_LoRa_Diag loraDiag;
+    Board_LoRa_Diagnose(&loraDiag);
+    Board_UART_Printf(&huart1,
+                      "[09] DIAG cs=%u rst=%u busy_idle=%u busy_pd=%u busy_after=%u st@9M=%02X\r\n",
+                      (unsigned int)loraDiag.cs_level, (unsigned int)loraDiag.rst_level,
+                      (unsigned int)loraDiag.busy_idle, (unsigned int)loraDiag.busy_pulldown,
+                      (unsigned int)loraDiag.busy_after, (unsigned int)loraDiag.status_slow);
+  }
 
   PrintStageBegin(10U, "NAND");
   HAL_StatusTypeDef nandStatus = Board_NAND_Init();
@@ -136,9 +177,24 @@ int main(void)
   PrintStageBegin(11U, "SENSORS");
   Board_Buzzer_Set(0U);
   Board_WS2812_SetColor(WS2812_BRIGHTNESS, 0U, 0U);
-  float temperature = 0.0f;
-  uint8_t ds18b20Status = Board_DS18B20_ReadTemperature(&temperature);
-  Board_UART_Printf(&huart1, "[11] SENSORS OK DS18B20=%u\r\n", (unsigned int)ds18b20Status);
+  {
+    float temperature = 0.0f;
+    uint8_t ds18b20Status = Board_DS18B20_ReadTemperature(&temperature);
+
+    if (ds18b20Status != 0U)
+    {
+      int32_t milli = (int32_t)(temperature * 1000.0f);
+      int32_t absMilli = (milli < 0) ? -milli : milli;
+
+      Board_UART_Printf(&huart1, "[11] SENSORS OK DS18B20=%s%d.%02dC\r\n",
+                        (milli < 0) ? "-" : "",
+                        (int)(absMilli / 1000), (int)((absMilli % 1000) / 10));
+    }
+    else
+    {
+      Board_UART_Print(&huart1, "[11] SENSORS FAIL DS18B20 no presence/CRC\r\n");
+    }
+  }
 
   PrintStageBegin(12U, "SDIO/SD");
   if (Board_SD_IsPresent() != 0U)
@@ -149,11 +205,22 @@ int main(void)
       sdStatus = Board_SD_Init();
       if (sdStatus != HAL_OK)
       {
-        HAL_Delay(100U);
+        HAL_Delay(200U);
       }
     }
-    Board_UART_Printf(&huart1, "[12] SDIO/SD %s status=%d\r\n",
-                      sdStatus == HAL_OK ? "OK" : "FAIL", (int)sdStatus);
+    if (sdStatus == HAL_OK)
+    {
+      const HAL_SD_CardInfoTypeDef *sdInfo = Board_SD_GetInfo();
+      Board_UART_Printf(&huart1,
+                        "[12] SDIO/SD OK type=%lu rca=%lu blocks=%lu x%luB\r\n",
+                        (unsigned long)sdInfo->CardType, (unsigned long)sdInfo->RelCardAdd,
+                        (unsigned long)sdInfo->LogBlockNbr, (unsigned long)sdInfo->LogBlockSize);
+    }
+    else
+    {
+      Board_UART_Printf(&huart1, "[12] SDIO/SD FAIL status=%d err=0x%08lX\r\n",
+                        (int)sdStatus, (unsigned long)Board_SD_LastError());
+    }
   }
   else
   {

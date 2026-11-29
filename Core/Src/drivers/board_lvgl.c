@@ -3,12 +3,15 @@
 #include "board_touch.h"
 #include "lvgl.h"
 
-/* 单缓冲、按行条带刷新：一次最多刷 12 行，兼顾 RAM 与速度。
- * 320 宽时实际只用 320 * 12 * 2 = 7680 字节（缓冲上限按 800 宽预留）。*/
-#define LVGL_DRAW_BUF_LINES 12U
+/* 单缓冲、按行条带刷新。
+ * 缓冲按"最宽 320 像素 × 20 行"静态分配 = 12.8 KB；原来按 800 宽预留 19.2 KB，
+ * 实际只用 7.7 KB，白扔了 11.5 KB SRAM。面板更宽时下面会按上限自动减行数。*/
+#define LVGL_DRAW_BUF_MAX_WIDTH 320U
+#define LVGL_DRAW_BUF_LINES     20U
+#define LVGL_DRAW_BUF_MIN_LINES 6U
 
 /* LVGL v9 的绘图缓冲按字节计，且要求按 LV_DRAW_BUF_ALIGN(4) 对齐。*/
-static uint8_t s_draw_buf[BOARD_LCD_MAX_WIDTH * LVGL_DRAW_BUF_LINES * 2U]
+static uint8_t s_draw_buf[LVGL_DRAW_BUF_MAX_WIDTH * LVGL_DRAW_BUF_LINES * 2U]
     __attribute__((aligned(4)));
 static lv_display_t *s_disp;
 static lv_indev_t *s_indev;
@@ -50,8 +53,22 @@ static void Touch_ReadCallback(lv_indev_t *indev, lv_indev_data_t *data)
 uint8_t Board_LVGL_Init(void)
 {
   uint32_t draw_buf_size;
+  uint32_t width;
+  uint32_t lines = LVGL_DRAW_BUF_LINES;
 
-  if (Board_LCD_GetWidth() == 0U)
+  width = (uint32_t)Board_LCD_GetWidth();
+  if (width == 0U)
+  {
+    return 1U;
+  }
+
+  /* 面板比 320 宽时按缓冲上限自动减行数，保证不越界 */
+  while ((lines > LVGL_DRAW_BUF_MIN_LINES) &&
+         ((width * lines * 2U) > (uint32_t)sizeof(s_draw_buf)))
+  {
+    lines--;
+  }
+  if ((width * lines * 2U) > (uint32_t)sizeof(s_draw_buf))
   {
     return 1U;
   }
@@ -67,8 +84,7 @@ uint8_t Board_LVGL_Init(void)
   lv_display_set_color_format(s_disp, LV_COLOR_FORMAT_RGB565);
   lv_display_set_flush_cb(s_disp, Disp_FlushCallback);
 
-  /* 屏幕比 800 窄时只用缓冲前面的一段。*/
-  draw_buf_size = (uint32_t)Board_LCD_GetWidth() * LVGL_DRAW_BUF_LINES * 2U;
+  draw_buf_size = width * lines * 2U;
   lv_display_set_buffers(s_disp, s_draw_buf, NULL, draw_buf_size,
                          LV_DISPLAY_RENDER_MODE_PARTIAL);
 
