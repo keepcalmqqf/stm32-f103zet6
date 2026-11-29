@@ -25,6 +25,8 @@
 #include "app_model.h"
 #include "app_ui.h"
 #include "app_boot.h"
+#include "app_font_res.h"
+#include "app_res_loader.h"
 
 /* 红绿蓝三色的亮度（0~255）。想更亮/更暗只改这一个值。*/
 #define WS2812_BRIGHTNESS 24U
@@ -48,6 +50,7 @@ int main(void)
   SystemClock_Config();
 
   Board_UART1_Init();
+  App_ResLoader_Init();   /* UART1 资源烧录器：收到同步帧才接管 RX */
   Board_UART_Print(&huart1, "\r\n=== STM32F103ZET6 staged self-test ===\r\n");
 
   PrintStageBegin(1U, "UART1");
@@ -113,8 +116,25 @@ int main(void)
   Board_SPI1_Init();
   uint32_t w25qId = Board_W25Q_ReadId();
   /* 原理图第 5 页的 GD25Q32(U5) 八个脚全是悬空，板上等于没有，不再做自检 */
-  Board_UART_Printf(&huart1, "[06] SPI1/NOR OK W25Q=%06lX (GD25Q 未连线，跳过)\r\n",
-                    (unsigned long)w25qId);
+  {
+    /* 在最后一个 4KB 扇区做擦/写/读回验证，避开 0x000000 起的资源区。*/
+    uint8_t pattern[16U];
+    uint8_t readback[16U];
+    HAL_StatusTypeDef status;
+
+    for (uint32_t i = 0U; i < sizeof(pattern); i++)
+    {
+      pattern[i] = (uint8_t)(i * 17U + 0x5AU);
+    }
+    status = Board_W25Q_EraseRange(0x003F0000U, sizeof(pattern));
+    if (status == HAL_OK) status = Board_W25Q_Program(0x003F0000U, pattern, sizeof(pattern));
+    if (status == HAL_OK) status = Board_W25Q_Verify(0x003F0000U, pattern, sizeof(pattern));
+    Board_W25Q_Read(0x003F0000U, readback, sizeof(readback));
+
+    Board_UART_Printf(&huart1,
+                      "[06] SPI1/NOR OK W25Q=%06lX RW=%s (GD25Q 未连线，跳过)\r\n",
+                      (unsigned long)w25qId, (status == HAL_OK) ? "PASS" : "FAIL");
+  }
 
   PrintStageBegin(7U, "FSMC/SRAM");
   Board_FSMC_Init();
@@ -300,6 +320,17 @@ int main(void)
       Board_UART_Printf(&huart1, "[13] LVGL OK touch=%d\r\n",
                         (int)Board_Touch_IsReady());
 
+      /* 中文字库放在 W25Q，索引表放外部 SRAM，内部 Flash 不占字库空间 */
+      if (App_FontRes_Init())
+      {
+        Board_UART_Printf(&huart1, "[13] FONT OK glyphs=%lu\r\n",
+                          (unsigned long)App_FontRes_GlyphCount());
+      }
+      else
+      {
+        Board_UART_Print(&huart1, "[13] FONT MISSING (run Scripts/prog_font.py)\r\n");
+      }
+
       /* 开机动画：先初始化按键，动画里任意键可跳过；播完再建主菜单 */
       App_Keys_Init();
       App_Boot_Start();
@@ -402,6 +433,7 @@ int main(void)
                         (unsigned int)Board_USB_RxCount());
     }
 
+    App_ResLoader_Tick();
     HAL_Delay(5U);
   }
 }

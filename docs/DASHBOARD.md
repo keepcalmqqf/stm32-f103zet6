@@ -9,22 +9,22 @@
 │ STM32F103ZET6              ● USB       │  顶栏：型号 + USB CDC 指示点
 ├────────────────────────────────────────┤
 │  00:01:23                              │  运行时长卡（40..140）
-│  UPTIME SINCE RESET                    │
+│  运行时长                              │
 │  ┌──────┐ ┌──────┐ ┌──────┐            │  三格实时指标（84×34）
 │  │28.6 C│ │1.65 V│ │12.3mA│            │  DS18B20 / ADC1 PC0 / 4-20 mA CH1
 │  └──────┘ └──────┘ └──────┘            │
 ├────────────────────────────────────────┤
-│ [1] SENSORS    TEMP / ADC / 4-20MA     │  y=152 + i*60，288×56
-│ [2] STORAGE    W25Q / SD / EEPROM      │
-│ [3] RADIO      LORA 470MHZ TX          │
-│ [4] LIGHT      WS2812 / BL / BUZZER    │
-│ [5] SYSTEM     CLOCK / MEM / KEYS      │
+│ [1] 传感器     TEMP / ADC / 4-20MA     │  y=152 + i*60，288×56
+│ [2] 存储       W25Q / SD / EEPROM      │
+│ [3] 无线       LORA 470MHZ TX          │
+│ [4] 灯光       WS2812 / BL / BUZZER    │
+│ [5] 系统       CLOCK / MEM / KEYS      │
 ├────────────────────────────────────────┤
 │ K1 K2 MOVE   K3 OK                     │
 └────────────────────────────────────────┘
 ```
 
-首页刷新只改文字，不重建控件：`Home_Refresh()` 每秒按 `App_Model` 快照更新时钟和三格指标；US 状态的圆点由 `usb_ready` 决定颜色。
+首页刷新只改文字，不重建控件：`Home_Refresh()` 每秒按 `App_Model` 快照更新时钟和三格指标；US 状态的圆点由 `usb_ready` 决定颜色。中文标题与“运行时长”使用 W25Q 外部字库（`App_FontRes_Get20/16`），字库烧录见 `docs/EXTERNAL_RESOURCES.md`。
 
 ## 2. 页注册表
 

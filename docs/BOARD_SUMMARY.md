@@ -85,14 +85,14 @@
 | 03 | UART2 / ESP32 EN | 通过，ESP_EN=1 |
 | 04 | I2C2 / EEPROM | 通过，写读回 `11 22 33 44` |
 | 05 | ADC1 / ADC3 | ADC1_IN10 原始值随电位器变化；ADC3 采 PF6/PF7 两路 4~20 mA（空载 0.00 mA） |
-| 06 | SPI1 / W25Q | 通过，ID=`EF4016`；GD25Q 已确认未连线，移出自检 |
+| 06 | SPI1 / W25Q | 通过，ID=`EF4016`，末扇区擦/写/读回 `RW=PASS`；GD25Q 已确认未连线，移出自检 |
 | 07 | FSMC / SRAM | **通过**：16 位总线，整片 1 MB 棋盘测试 `errors=0` |
 | 08 | W5500 | **FAIL**：`version=0x00`；DIAG 显示 CS/RST 空闲高、MISO 上拉能到 1、加下拉变 0、18M/9M/4.5M 三种速率读回全 0、写读回也 0 → 线上没有芯片在驱动，属硬件（未焊/未供电） |
 | 09 | LLCC68 | **通过**：`status=0x22 mode=2`；最小发包 `TX OK irq=0x0001`（470 MHz / SF9 / BW125 / -9 dBm / 8 字节） |
 | 10 | NAND | 通过，ID=`EF F1 00 95`；MspInit 只配 NAND 自己的脚，不再抢 LoRa/ESP32 |
 | 11 | DS18B20 / LED3 / LED5 | DS18B20 用 DWT 做 1-Wire 时序 + 存在脉冲 + CRC 校验，串口打印实际温度；LED3 绿色常亮；LED5 三色显示已验证正常，进入界面后作为待机微光，在 `LIGHT` 页跟随选中的档位变色（亮度 1/8） |
 | 12 | SDIO / SD | 卡座 CD 改内部上拉后能正确判断空卡槽（`SKIP no card`）；插卡后按约 391 kHz（`ClockDiv=0xB4`，SDIOCLK=HCLK=72 MHz）做 1 位识别，失败会打印 HAL 错误码 |
-| 13 | LCD / LVGL | 通过：3.5 寸 ILI9486 320×480 已点亮。串口先打印 `LCD OK`、`BL 100%`、`PROBE`（总线回读）、`LVGL OK`、`I2C1 devices`、`TP WIRE`；屏幕点亮后不再做背光渐变和纯色刷屏，第一眼就是约 2.9 s 开机动画（`[BOOT] splash start/done`，任意键可跳过），随后进入设备面板首页（运行时长 + 温度/电压/4-20 mA 三格指标 + 5 个入口），详见 `docs/DASHBOARD.md`。触摸无设备，全部用 K1~K4 操作 |
+| 13 | LCD / LVGL | 通过：3.5 寸 ILI9486 320×480 已点亮。串口先打印 `LCD OK`、`BL 100%`、`PROBE`（总线回读）、`LVGL OK`、`FONT OK glyphs=6929`（或 `FONT MISSING`）、`I2C1 devices`、`TP WIRE`；屏幕点亮后不再做背光渐变和纯色刷屏，第一眼就是约 2.9 s 开机动画（`[BOOT] splash start/done`，任意键可跳过），随后进入设备面板首页（运行时长 + 温度/电压/4-20 mA 三格指标 + 5 个中文入口），详见 `docs/DASHBOARD.md`。触摸无设备，全部用 K1~K4 操作 |
 | 14 | USB CDC | 驱动就绪：`init=0`、状态机随主机走（插上数据线后为 `state=3 ready=1`）。未插 USB 线时打印 `state=4`（SUSPENDED），属正常；用 PC 打开对应 COM 口，敲什么回什么 |
 
 完成后每 2 秒翻转 PA0 上的 LED-1 并打印 `HEARTBEAT`。

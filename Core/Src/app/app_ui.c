@@ -1,5 +1,6 @@
 #include "app_ui.h"
 
+#include "app_font_res.h"
 #include "app_keys.h"
 #include "app_model.h"
 #include "app_settings.h"
@@ -106,7 +107,7 @@ static uint32_t s_last_sec;
 static uint32_t s_last_seq;
 
 static const char *const s_menu_title[UI_MENU_COUNT] = {
-  "SENSORS", "STORAGE", "RADIO", "LIGHT", "SYSTEM"
+  "传感器", "存储", "无线", "灯光", "系统"
 };
 static const char *const s_menu_sub[UI_MENU_COUNT] = {
   "TEMP / ADC / 4-20MA", "W25Q / SD / EEPROM", "LORA 470MHZ TX",
@@ -268,7 +269,7 @@ static void Home_Build(void)
   s_clock_label = Text(card, "00:00:00", &lv_font_montserrat_20, COL_TEXT);
   lv_obj_set_pos(s_clock_label, 16, 8);
 
-  lv_obj_t *caption = Text(card, "UPTIME SINCE RESET", &lv_font_montserrat_14, COL_MUTED);
+  lv_obj_t *caption = Text(card, "运行时长", App_FontRes_Get16(), COL_MUTED);
   lv_obj_set_pos(caption, 16, 36);
 
   for (i = 0U; i < 3U; i++)
@@ -300,7 +301,7 @@ static void Home_Build(void)
     lv_obj_set_style_pad_all(badge, 8, 0);
     lv_obj_set_pos(badge, 8, 10);
 
-    lv_obj_t *title = Text(btn, s_menu_title[i], &lv_font_montserrat_20, COL_TEXT);
+    lv_obj_t *title = Text(btn, s_menu_title[i], App_FontRes_Get20(), COL_TEXT);
     lv_obj_set_pos(title, 54, 4);
     lv_obj_t *sub = Text(btn, s_menu_sub[i], &lv_font_montserrat_14, COL_MUTED);
     lv_obj_set_pos(sub, 54, 28);

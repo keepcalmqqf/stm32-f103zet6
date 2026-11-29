@@ -23,7 +23,7 @@
 | --- | --- | --- | --- |
 | 外部 SRAM | IS62WV51216BLL-55TLI，1 MB，FSMC NE3，16 位 | 扩展内存，验证 FSMC 并口时序与地址线完整性 | 通过，整片棋盘测试 `errors=0` |
 | EEPROM | M24C02，I2C2（PB10/PB11） | 掉电保存参数、校准值、设备配置 | 通过，写读回 `11 22 33 44` |
-| NOR Flash 1 | W25Q32JVSSIQ，4 MB，SPI1，CS=PC13 | 存字库、图片、界面资源 | 通过，ID `EF4016` |
+| NOR Flash 1 | W25Q32JVSSIQ，4 MB，SPI1，CS=PC13 | 存字库、图片、界面资源（当前放 6929 字中文字库，见 `docs/EXTERNAL_RESOURCES.md`） | 通过，ID `EF4016`，擦/写/读回 PASS |
 | NOR Flash 2 | GD25Q32ESIGR，SPI1，CS=PC14 | 设计为第二片 NOR | **不可用**：U5 八个脚全悬空，PC14 还接 LSE，读不到 ID，已移出自检 |
 | NAND Flash | W29N01HVSINA，1 Gbit，FSMC NCE2 | 大容量数据/日志存储，验证 NAND 时序 | 通过，ID `EF F1 00 95` |
 | SD 卡座 | SDIO：D0–D3=PC8–PC11、CK=PC12、CMD=PD2，CD=PG8 | 读写 SD 卡，做文件系统载体 | 通过空卡检测；插卡按约 391 kHz、1 位模式识别 |
