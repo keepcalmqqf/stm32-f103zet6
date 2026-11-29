@@ -17,7 +17,7 @@ void HAL_SD_MspInit(SD_HandleTypeDef *hsdHandle)
 
   /* 板上 SD 座没看到 CMD/DAT 外部上拉（原理图第 7 页），而 SDIO 协议要求
    * CMD/DAT 空闲为高，否则识别阶段回读全是 0/CRC 错 → HAL_ERROR。
-   * 先用内部上拉兜住，识别阶段只跑 400 kHz，够用。 */
+   * 先用内部上拉兜住，识别阶段只跑约 391 kHz，够用。 */
   gpio.Mode = GPIO_MODE_AF_PP;
   gpio.Pull = GPIO_PULLUP;
   gpio.Speed = GPIO_SPEED_FREQ_HIGH;
@@ -45,8 +45,9 @@ HAL_StatusTypeDef Board_SD_Init(void)
   hsd.Init.ClockPowerSave = SDIO_CLOCK_POWER_SAVE_DISABLE;
   hsd.Init.BusWide = SDIO_BUS_WIDE_1B;
   hsd.Init.HardwareFlowControl = SDIO_HARDWARE_FLOW_CONTROL_DISABLE;
-  /* SDIOCLK 48 MHz / (2+118) = 400 kHz，标准识别时钟 */
-  hsd.Init.ClockDiv = 0x76U;
+  /* SDIOCLK = HCLK = 72 MHz，SDIO_CK = 72 MHz / (2 + 182) ≈ 391 kHz，低于 SD 规范的 400 kHz 识别上限。
+   * 注意：HAL 里的 0x76 是按 48 MHz 算的（F1 上会跑成 600 kHz），这里不能用。 */
+  hsd.Init.ClockDiv = 0xB4U;
   status = HAL_SD_Init(&hsd);
   return status;
 }
