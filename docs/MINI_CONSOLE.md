@@ -86,6 +86,9 @@ lv_obj_add_style(btn, &s_style_focus, LV_STATE_FOCUSED);
 
 `SYSTEM INFO` 里的按键格子会跟着实际按键变亮，用来快速确认 4 个键的极性和接线对不对。
 
+除主菜单外，其余三个页面都是**按需创建、离开即销毁**：`Page_OpenXxx()` 里发现指针为空才 `Build()`，
+`App_UI_GoHome()` 里 `lv_obj_delete()` 后把指针清空。这样任何时刻堆里只有「主菜单 + 一个页面」。
+
 ## 5. Dino Run
 
 物理与计分参数都在 `app_dino.c` 顶部：
@@ -122,9 +125,23 @@ lv_obj_add_style(btn, &s_style_focus, LV_STATE_FOCUSED);
 | --- | --- |
 | Flash `.text + .rodata` | 约 396 KB / 512 KB |
 | 静态 RAM（`.data + .bss`） | 约 50.8 KB / 64 KB |
-| LVGL 堆 `LV_MEM_SIZE` | 28 KB（主菜单 + 信息页 + 彩虹页 + 游戏同时存在约 90 个控件） |
+| LVGL 堆 `LV_MEM_SIZE` | 28 KB |
 | 绘图缓冲 | 320 × 12 行 × 2 B ≈ 7.7 KB（数组上限按 800 宽预留 19.2 KB） |
 | 剩余栈空间 | 约 11 KB |
+
+LVGL 堆实测（`lv_mem_monitor`；控件都是「矩形拼图」风格，单个控件约 170~270 B）：
+
+| 时刻 | 堆余量 |
+| --- | --- |
+| 建完主菜单（LVGL 内核 + 主菜单） | 14.3 KB |
+| 进 SYSTEM INFO | 8.3 KB |
+| 进 RAINBOW LIGHT | 13.0 KB |
+| 进 DINO RUN（并真实渲染 40 帧） | 4.9 KB |
+| 各页面返回主菜单后 | 14.3 KB（无泄漏，碎片率 < 10%） |
+
+拆开看：LVGL 内核（主题、显示、输入设备、组）约 8 KB，主菜单约 6.3 KB，信息页约 6.3 KB，
+彩虹页约 1.5 KB，游戏页约 9.7 KB。所以**三个页面常驻 + 游戏页必然超过 28 KB**——
+早期版本正是在进游戏时堆耗尽、触发 `LV_ASSERT_MALLOC` 卡死的。加页面请沿用按需创建的做法。
 
 ## 7. 上板先确认这几件事
 
@@ -136,7 +153,7 @@ lv_obj_add_style(btn, &s_style_focus, LV_STATE_FOCUSED);
 
 ## 8. 加新页面
 
-1. 在 `app_ui.c` 里加一条 `Page_xxx_Build()`（`Screen_Create(COL_BG)` 起手），放进 `App_UI_Init`。
+1. 在 `app_ui.c` 里加一条 `Page_xxx_Build()`（`Screen_Create(COL_BG)` 起手），在 `Page_OpenXxx()` 里 `if (s_xxx == NULL)` 才建，并在 `App_UI_GoHome()` 里释放（别塞进 `App_UI_Init`，堆不够）。
 2. 菜单项数量改 `UI_MENU_COUNT`，同步补 `s_menu_title/_sub/_badge` 三张表。
 3. 页面里要返回就在自己的定时器里判断 `App_Keys_TakePress(APP_KEY_BACK)`，然后调用 `App_UI_GoHome()`。
 4. 需要焦点控件（按钮、列表）就 `lv_group_add_obj(s_group, obj)`，不要触摸也能用 K1~K4 操作。

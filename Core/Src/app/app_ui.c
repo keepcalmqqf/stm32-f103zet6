@@ -542,35 +542,6 @@ void App_UI_Init(void)
   (void)lv_timer_create(Rainbow_Tick, 60U, NULL);
 
   Board_UART_Print(&huart1, "[APP] mini arcade ready (K1-K4)\r\n");
-
-  { /* TEMP SELFTEST: 依次进出四页并打印堆余量，验证完删除 */
-    lv_mem_monitor_t mon;
-
-    lv_mem_monitor(&mon);
-    Board_UART_Printf(&huart1, "[DBG] base free=%u frag=%u\r\n", (unsigned)mon.free_size, (unsigned)mon.frag_pct);
-
-    Page_OpenDino();
-    lv_mem_monitor(&mon);
-    Board_UART_Printf(&huart1, "[DBG] dino free=%u frag=%u\r\n", (unsigned)mon.free_size, (unsigned)mon.frag_pct);
-    App_Dino_Close();
-    App_UI_GoHome();
-    lv_mem_monitor(&mon);
-    Board_UART_Printf(&huart1, "[DBG] back-home free=%u frag=%u\r\n", (unsigned)mon.free_size, (unsigned)mon.frag_pct);
-
-    Page_OpenInfo();
-    lv_mem_monitor(&mon);
-    Board_UART_Printf(&huart1, "[DBG] info free=%u frag=%u\r\n", (unsigned)mon.free_size, (unsigned)mon.frag_pct);
-    App_UI_GoHome();
-    lv_mem_monitor(&mon);
-    Board_UART_Printf(&huart1, "[DBG] back-home2 free=%u frag=%u\r\n", (unsigned)mon.free_size, (unsigned)mon.frag_pct);
-
-    Page_OpenRainbow();
-    lv_mem_monitor(&mon);
-    Board_UART_Printf(&huart1, "[DBG] rainbow free=%u frag=%u\r\n", (unsigned)mon.free_size, (unsigned)mon.frag_pct);
-    App_UI_GoHome();
-    lv_mem_monitor(&mon);
-    Board_UART_Printf(&huart1, "[DBG] back-home3 free=%u frag=%u\r\n", (unsigned)mon.free_size, (unsigned)mon.frag_pct);
-  }
 }
 
 void App_UI_Process(void)
