@@ -60,6 +60,7 @@
 - 构建系统：CMake + Ninja + `arm-none-eabi-gcc`。
 - HAL/CMSIS：来自 `STM32Cube_FW_F1_V1.8.7`。
 - 系统时钟：HSE 8 MHz，经 PLL 到 72 MHz。
+- 板级驱动按器件拆分为独立的 `board_*.c` / `board_*.h`，位于 `Core/Src/drivers/` 与 `Core/Inc/board/`，由 CMake 通配自动收集。
 - 最终固件已通过 ST-LINK 烧录并校验，校验结果 `Download verified successfully`。
 - ST-LINK 序列号：`066FFF515471525067245437`。
 - 已确认 `COM3` 115200 可以收到完整自检日志和心跳。
@@ -82,7 +83,7 @@
 | 08 | W5500 | 初始化不卡死，版本寄存器读数为 `0x00` |
 | 09 | LLCC68 | 初始化不卡死，寄存器读数为 `0x00` |
 | 10 | NAND | 通过，ID=`EF F1 00 95` |
-| 11 | DS18B20 / LED3 / LED5 | DS18B20 检测到器件，LED3 绿色常亮；`WS2812_COLOR_TEST` 默认开启，主循环每秒切换 LED5 红/绿/蓝并通过串口打印；若颜色异常，优先检查 5 V WS2812 与 3.3 V MCU 的电平匹配 |
+| 11 | DS18B20 / LED3 / LED5 | DS18B20 检测到器件，LED3 绿色常亮；`WS2812_COLOR_TEST` 默认开启，主循环每秒切换 LED5 红/绿/蓝并通过串口打印。三色显示已验证正常，亮度由 `WS2812_BRIGHTNESS` 宏控制（当前 24） |
 | 12 | SDIO / SD | 当前无卡，跳过 |
 
 完成后每 2 秒翻转 PA0 上的 LED-1 并打印 `HEARTBEAT`。
@@ -95,6 +96,7 @@
 4. **LLCC68**：寄存器读数为 `0x00`，需确认复位释放、BUSY 等待和 SPI 模式。
 5. **PC13 用途**：PC13 用于 W25Q 片选，板载 LED-1 使用 PA0；升级旧固件时需注意该引脚映射已修正。
 6. **USB-UART**：板上没有 USB-UART 芯片，调试时需外接 USB-TTL 到 `CN1` 的 UART1 接口。
+7. **WS2812 固定显示白色（已解决）**：根因是位时序驱动在 `-O2` 下，编译器将 `mul`/`umull` 等计算插入 `SET`/`CLEAR` 之间，使 0 码高电平被拉长到判定边界，本应熄灭的通道被误判为 1，三色混合呈白色。修复措施：预计算高低电平周期数、SET/CLEAR 之间仅保留 DWT 延时循环、T0H 从 400 ns 调整为 300 ns。5 V 供电与 3.3 V MCU 的电平差异会压缩裕量，但实测非根因，未增加硬件电平转换。相关代码：`Core/Src/drivers/board_ws2812.c`。
 
 ## 常用命令
 
