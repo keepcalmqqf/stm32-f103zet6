@@ -31,6 +31,21 @@ typedef struct
 
 void Board_LoRa_Diagnose(Board_LoRa_Diag *out);
 
+/* ---- 最小收发流程（SX126x 命令序列）---- */
+typedef struct
+{
+  uint8_t configured; /* 1=参数全部下发成功 */
+  uint8_t tx_done;    /* 1=等到 TX_DONE 中断 */
+  uint16_t irq;       /* GetIrqStatus 原始值（bit0=TX_DONE, bit1=RX_DONE, bit9=TIMEOUT） */
+} Board_LoRaTxResult;
+
+/* freq_hz 建议 470000000（470 MHz）；sf=7~12；bw_code 见 SX126x 手册（0x04=125 kHz） */
+uint8_t Board_LoRa_Configure(uint32_t freq_hz, uint8_t sf, uint8_t bw_code);
+
+/* 发一包：power_dbm 为负值表示降功率（自检里用 -9 dBm 避免空载发射太猛） */
+uint8_t Board_LoRa_Transmit(const uint8_t *data, uint8_t length, int8_t power_dbm,
+                            Board_LoRaTxResult *result);
+
 #ifdef __cplusplus
 }
 #endif

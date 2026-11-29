@@ -55,7 +55,9 @@
 | LCD RST / 背光 | PG15 / PB0 |
 | GT911 触摸（未使用） | I2C1 SCL=PB6、SDA=PB7，INT=PC1，RST=PC2；当前 3.5 寸屏为电阻屏，I2C1 上无设备 |
 | ESP32 EN | PE4 |
-| ADC | PC0 / ADC1_IN10 |
+| ADC1 | PC0 / ADC1_IN10（电位器 0~3.3 V） |
+| ADC3 | PF6=ADC3_IN4、PF7=ADC3_IN5（两路 4~20 mA，150 Ω 采样） |
+| 背光 PWM | PB0 = TIM3_CH3，20 kHz，0~100% 可调 |
 
 ## 工程状态
 
@@ -81,11 +83,11 @@
 | 02 | GPIO | 通过 |
 | 03 | UART2 / ESP32 EN | 通过，ESP_EN=1 |
 | 04 | I2C2 / EEPROM | 通过，写读回 `11 22 33 44` |
-| 05 | ADC1 | 通过，读取 ADC1_IN10 原始值（随输入信号变化） |
+| 05 | ADC1 / ADC3 | ADC1_IN10 原始值随电位器变化；ADC3 采 PF6/PF7 两路 4~20 mA（空载 0.00 mA） |
 | 06 | SPI1 / W25Q | 通过，ID=`EF4016`；GD25Q 已确认未连线，移出自检 |
 | 07 | FSMC / SRAM | **通过**：16 位总线，整片 1 MB 棋盘测试 `errors=0` |
 | 08 | W5500 | **FAIL**：`version=0x00`；DIAG 显示 CS/RST 空闲高、MISO 上拉能到 1、加下拉变 0、18M/9M/4.5M 三种速率读回全 0、写读回也 0 → 线上没有芯片在驱动，属硬件（未焊/未供电） |
-| 09 | LLCC68 | **通过**：`status=0x22 mode=2 busy_released=1`（引脚按第 13 页对照表改正后） |
+| 09 | LLCC68 | **通过**：`status=0x22 mode=2`；最小发包 `TX OK irq=0x0001`（470 MHz / SF9 / BW125 / -9 dBm / 8 字节） |
 | 10 | NAND | 通过，ID=`EF F1 00 95`；MspInit 只配 NAND 自己的脚，不再抢 LoRa/ESP32 |
 | 11 | DS18B20 / LED3 / LED5 | DS18B20 用 DWT 做 1-Wire 时序 + 存在脉冲 + CRC 校验，串口打印实际温度；LED3 绿色常亮；LED5 三色显示已验证正常，进入界面后作为待机微光，在「RAINBOW LIGHT」页面跟随色轮变色（亮度 1/8） |
 | 12 | SDIO / SD | 卡座 CD 改内部上拉后能正确判断空卡槽（`SKIP no card`）；插卡后做 400 kHz 1 位识别，失败会打印 HAL 错误码 |
@@ -108,6 +110,13 @@
 2. **SD 卡检测（CD）极性配错**：`GPIO_Init` 里 SD_CD 沿用了 KEY3/4 的**下拉**，空卡槽也读成 0，导致每次都当“有卡”去初始化并报 `status=1`。改成上拉（触点接 GND，插入=0/空=1），现在空卡槽直接 `SKIP no card`。
 3. **SDIO 总线加了内部上拉**：板上 CMD/DAT 没有外部上拉，识别阶段必然 CRC 错；PC8~PC12、PD2 改为 `GPIO_PULLUP`，并在每次重试前 `HAL_SD_DeInit` 把状态清回 RESET。
 4. **自检加了分层诊断行**：`[08] DIAG`（CS/RST 电平、MISO 上下拉探针、三种 SPI 速率读版本、写读回）与 `[09] DIAG`（CS/RST 电平、BUSY 上下拉探针、复位后 BUSY、慢速 GetStatus），失败时不用猜是代码还是硬件。
+
+## 第三轮修正（补齐缺失驱动）
+
+1. **ADC3 双路 4~20 mA**：`board_adc.c` 新增 `Board_ADC3_Init/ReadRaw/RawToMilliamp`。F103 的 ADC 在扫描模式下只在整组结束置 EOC，逐通道读会卡死，所以改成"单通道 + 每次换通道"。换算按 150 Ω 采样电阻，`I(mA) = V/150*1000`。
+2. **ADCCLK 一直是 36 MHz**：`SystemClock_Config` 从没配过 ADCPRE，默认 PCLK2/2 = 36 MHz，超过 F103 的 14 MHz 上限（ADC1 之前能用纯属侥幸）。已改成 `/6 = 12 MHz`。
+3. **背光 PWM**：新增 `board_backlight.c`，PB0 交给 TIM3_CH3，PSC=0/ARR=3599 → 20 kHz，`Board_Backlight_SetPercent()` 0~100% 可调；`Board_LCD_Backlight()` 保留兼容，内部走 PWM。
+4. **LLCC68 最小收发**：`board_lora.c` 新增 `Board_LoRa_Configure()`（Standby→DC-DC→镜像校准→频点→PacketType→PA→调制/包参数→DIO 映射）与 `Board_LoRa_Transmit()`（写 FIFO→SetTx→轮询 IRQ），实测 `irq=0x0001`（TX_DONE）。
 
 ## 已知问题与后续计划
 
@@ -136,4 +145,5 @@ STM32_Programmer_CLI -c "port=SWD freq=4000" -w build/Debug/stm32-f103zet6.hex -
 $port = [System.IO.Ports.SerialPort]::new('COM3', 115200)
 $port.Open()
 ```
+
 

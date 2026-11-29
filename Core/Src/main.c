@@ -17,6 +17,7 @@
 #include "board_nand.h"
 #include "board_esp32.h"
 #include "board_lcd.h"
+#include "board_backlight.h"
 #include "board_lvgl.h"
 #include "board_touch.h"
 #include "app_keys.h"
@@ -73,9 +74,34 @@ int main(void)
                     memcmp(eepromData, eepromRead, sizeof(eepromData)) == 0 ? 1 : 0,
                     eepromRead[0], eepromRead[1], eepromRead[2], eepromRead[3]);
 
-  PrintStageBegin(5U, "ADC1");
+  PrintStageBegin(5U, "ADC1/ADC3");
   Board_ADC_Init();
   Board_UART_Printf(&huart1, "[05] ADC1 OK raw=%lu\r\n", (unsigned long)Board_ADC_ReadRaw());
+
+  /* 原理图第 11 页：PF6/PF7 两路 4~20 mA，150 Ω 采样 */
+  Board_ADC3_Init();
+  {
+    uint16_t ch1Raw = 0U;
+    uint16_t ch2Raw = 0U;
+
+    if (Board_ADC3_ReadRaw(&ch1Raw, &ch2Raw) != 0U)
+    {
+      int32_t ch1Centi = (int32_t)(Board_ADC3_RawToMilliamp(ch1Raw) * 100.0f);
+      int32_t ch2Centi = (int32_t)(Board_ADC3_RawToMilliamp(ch2Raw) * 100.0f);
+      Board_UART_Printf(&huart1,
+                        "[05] ADC3 4-20mA CH1=%u (%d.%02dmA) CH2=%u (%d.%02dmA)\r\n",
+                        (unsigned int)ch1Raw, (int)(ch1Centi / 100), (int)(ch1Centi % 100),
+                        (unsigned int)ch2Raw, (int)(ch2Centi / 100), (int)(ch2Centi % 100));
+    }
+    else
+    {
+      Board_UART_Printf(&huart1,
+                        "[05] ADC3 FAIL err=%u sr=0x%08lX cr1=0x%08lX cr2=0x%08lX apb2en=0x%08lX\r\n",
+                        (unsigned int)Board_ADC3_LastError(),
+                        (unsigned long)ADC3->SR, (unsigned long)ADC3->CR1,
+                        (unsigned long)ADC3->CR2, (unsigned long)RCC->APB2ENR);
+    }
+  }
 
   PrintStageBegin(6U, "SPI1/NOR");
   Board_SPI1_Init();
@@ -154,6 +180,20 @@ int main(void)
                       (unsigned int)loraDiag.cs_level, (unsigned int)loraDiag.rst_level,
                       (unsigned int)loraDiag.busy_idle, (unsigned int)loraDiag.busy_pulldown,
                       (unsigned int)loraDiag.busy_after, (unsigned int)loraDiag.status_slow);
+
+    /* 最小发包流程：470 MHz / SF9 / BW125 / -9 dBm，8 字节 */
+    if (loraDiag.busy_after == 0U)
+    {
+      const uint8_t loraPayload[8] = {0xAAU, 0x55U, 'S', 'T', 'M', '3', '2', '!'};
+      Board_LoRaTxResult txResult;
+      uint8_t cfgOk = Board_LoRa_Configure(470000000UL, 9U, 0x04U);
+      uint8_t txOk = Board_LoRa_Transmit(loraPayload, (uint8_t)sizeof(loraPayload), -9, &txResult);
+
+      Board_UART_Printf(&huart1,
+                        "[09] TX %s cfg=%u irq=0x%04X 470MHz SF9 BW125 -9dBm len=%u\r\n",
+                        (txOk != 0U) ? "OK" : "FAIL", (unsigned int)cfgOk,
+                        (unsigned int)txResult.irq, (unsigned int)sizeof(loraPayload));
+    }
   }
 
   PrintStageBegin(10U, "NAND");
@@ -235,6 +275,15 @@ int main(void)
                       (unsigned int)Board_LCD_GetId(), Board_LCD_GetPanelName(),
                       (unsigned int)Board_LCD_GetWidth(),
                       (unsigned int)Board_LCD_GetHeight());
+
+    /* 背光 PWM 走一遍 20% → 60% → 100%，肉眼看得到渐变就说明 TIM3_CH3 通了 */
+    Board_Backlight_SetPercent(20U);
+    HAL_Delay(250U);
+    Board_Backlight_SetPercent(60U);
+    HAL_Delay(250U);
+    Board_Backlight_SetPercent(100U);
+    Board_UART_Printf(&huart1, "[13] BL PWM 20kHz duty=%u%%\r\n",
+                      (unsigned int)Board_Backlight_GetPercent());
 
     uint16_t lcdProbe[6] = {0};
     Board_LCD_BusProbe(lcdProbe);
@@ -332,6 +381,20 @@ void SystemClock_Config(void)
   if (HAL_RCC_ClockConfig(&clk, FLASH_LATENCY_2) != HAL_OK)
   {
     Error_Handler();
+  }
+
+  /* ADCCLK 从来没配过，默认是 PCLK2/2 = 36 MHz，超出 F103 的 14 MHz 上限。
+   * ADC1 之前"能用"只是碰运气，ADC3 加长采样时间后直接不转换 → 超时。
+   * 这里统一按 /6 走 12 MHz。 */
+  {
+    RCC_PeriphCLKInitTypeDef periph = {0};
+
+    periph.PeriphClockSelection = RCC_PERIPHCLK_ADC;
+    periph.AdcClockSelection = RCC_ADCPCLK2_DIV6;
+    if (HAL_RCCEx_PeriphCLKConfig(&periph) != HAL_OK)
+    {
+      Error_Handler();
+    }
   }
 }
 

@@ -1,5 +1,6 @@
 #include "board_lcd.h"
 #include "board_lcd_panels.h"
+#include "board_backlight.h"
 #include "board_pins.h"
 
 #define BOARD_LCD_DATA_PTR ((volatile uint16_t *)(BOARD_LCD_BASE + (1UL << 11)))
@@ -40,18 +41,17 @@ static void Board_LCD_GPIO_Init(void)
   gpio.Pin = GPIO_PIN_0 | GPIO_PIN_12;
   HAL_GPIO_Init(GPIOG, &gpio);
 
-  /* 复位和背光用普通推挽输出 */
+  /* 复位用普通推挽输出；背光走 TIM3_CH3 PWM（见 board_backlight.c） */
   gpio.Mode = GPIO_MODE_OUTPUT_PP;
   gpio.Pull = GPIO_NOPULL;
   gpio.Speed = GPIO_SPEED_FREQ_LOW;
   gpio.Pin = BOARD_LCD_RST_PIN;
   HAL_GPIO_Init(BOARD_LCD_RST_GPIO_PORT, &gpio);
-  gpio.Pin = BOARD_LCD_BL_PIN;
-  HAL_GPIO_Init(BOARD_LCD_BL_GPIO_PORT, &gpio);
+
+  Board_Backlight_Init();
+  Board_Backlight_SetPercent(0U);
 
   HAL_GPIO_WritePin(BOARD_LCD_RST_GPIO_PORT, BOARD_LCD_RST_PIN, GPIO_PIN_RESET);
-  HAL_GPIO_WritePin(BOARD_LCD_BL_GPIO_PORT, BOARD_LCD_BL_PIN,
-                    BOARD_LCD_BACKLIGHT_ACTIVE_HIGH ? GPIO_PIN_RESET : GPIO_PIN_SET);
 }
 
 static uint8_t Board_LCD_FSMC_Init(void)
@@ -182,12 +182,8 @@ uint16_t Board_LCD_GetHeight(void)
 
 void Board_LCD_Backlight(uint8_t on)
 {
-  GPIO_PinState level = (on != 0U) ? GPIO_PIN_SET : GPIO_PIN_RESET;
-  if (BOARD_LCD_BACKLIGHT_ACTIVE_HIGH == 0)
-  {
-    level = (level == GPIO_PIN_SET) ? GPIO_PIN_RESET : GPIO_PIN_SET;
-  }
-  HAL_GPIO_WritePin(BOARD_LCD_BL_GPIO_PORT, BOARD_LCD_BL_PIN, level);
+  /* 走 PWM：全亮/全灭，需要中间亮度直接调 Board_Backlight_SetPercent() */
+  Board_Backlight_On(on);
 }
 
 void Board_LCD_WriteReg(uint16_t reg, uint16_t value)
