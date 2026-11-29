@@ -25,7 +25,7 @@ extern "C" {
 #define BOARD_LCD_REG (*(volatile uint16_t *)(BOARD_LCD_BASE))
 #define BOARD_LCD_DATA (*(volatile uint16_t *)(BOARD_LCD_BASE + (1UL << 11)))
 
-/* 屏幕控制器型号。默认自动识别，识别失败时按 4.3 寸 800x480 (NT35510) 处理。
+/* 屏幕控制器型号。识别失败时回落到 BOARD_LCD_FALLBACK_PANEL（当前为 ILI9486）。
  * 也可以直接固定成某一种，避免识别结果不确定。 */
 typedef enum
 {

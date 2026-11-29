@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | 主控 MCU | STM32F103ZET6，LQFP144，512 KB Flash / 64 KB SRAM | 运行全部板级驱动与 LVGL 界面 | 正常，72 MHz |
 | 主时钟 | HSE 8 MHz 晶振，PLL ×9 | 系统主频 72 MHz，SysTick 1 ms | 正常 |
-| 低速时钟 | LSE 32.768 kHz | RTC 时基（PC14/PC15 被占用，GD25Q 因此无法使用 PC14 片选） | 正常 |
+| 低速时钟 | LSE 32.768 kHz（板载晶振） | RTC 时基；程序只开 HSE，未初始化 LSE/RTC。PC14/PC15 被晶振占用，GD25Q 因此无法使用 PC14 片选 | 未启用 |
 | 5 V 降压 | MT2492 Buck | 12 V/5 V 输入转 5 V，供蜂鸣器、WS2812、LCD 背光 | 正常 |
 | 3.3 V LDO | AMS1117-3.3 | 数字与模拟 3.3 V 供电 | 正常 |
 | USB 保护 | SR05 | USB D+/D- ESD 与浪涌保护 | 正常 |
@@ -26,7 +26,7 @@
 | NOR Flash 1 | W25Q32JVSSIQ，4 MB，SPI1，CS=PC13 | 存字库、图片、界面资源 | 通过，ID `EF4016` |
 | NOR Flash 2 | GD25Q32ESIGR，SPI1，CS=PC14 | 设计为第二片 NOR | **不可用**：U5 八个脚全悬空，PC14 还接 LSE，读不到 ID，已移出自检 |
 | NAND Flash | W29N01HVSINA，1 Gbit，FSMC NCE2 | 大容量数据/日志存储，验证 NAND 时序 | 通过，ID `EF F1 00 95` |
-| SD 卡座 | SDIO（PC8–PC12、PD2），CD=PG8 | 读写 SD 卡，做文件系统载体 | 通过空卡检测；插卡识别 400 kHz 1 位模式 |
+| SD 卡座 | SDIO：D0–D3=PC8–PC11、CK=PC12、CMD=PD2，CD=PG8 | 读写 SD 卡，做文件系统载体 | 通过空卡检测；插卡按约 391 kHz、1 位模式识别 |
 
 ## 3. 通信与网络
 
@@ -68,12 +68,12 @@
 
 ## 6. 资源占用与注意事项
 
-- **FSMC 一条总线挂三个器件**：NE2 = NAND，NE3 = SRAM，NE4 = LCD；A10 做 LCD 的 RS，A6–A9/A16–A18 供 SRAM，改地址映射时要三处一起看。
-- **SPI1 挂三个从机**：W25Q（PC13）、GD25Q（PC14，悬空）、LLCC68（PG14），共用 PA5/PA6/PA7。
+- **FSMC 一条总线挂三个器件**：NE2 = NAND，NE3 = SRAM，NE4 = LCD。SRAM 1 MB 需要 A0–A18 全部参与（A10–A15 = PG0–PG5 在 NE3 周期同样是地址线）；只有在 NE4 周期里 A10 才变成 LCD 的 RS，改地址映射时要三处一起看。
+- **SPI1 总线分配**：W25Q32（PC13）、LLCC68（PG14）、GD25Q32（PC14，未焊接），共用 PA5/PA6/PA7。
 - **SPI2 专供 W5500**（PB13/PB14/PB15）。
-- **未使用、可自由分配**：PA1（LED-2）、PC1/PC2（GT911 的 INT/RST），以及每页排针引出的空闲 IO。
+- **未使用、可自由分配**：PA1（LED-2），以及各页排针引出的空闲 IO。PC1/PC2 没有外设业务，但 `board_touch` 每次启动都会把它们配成推挽输出并打复位脉冲，挪用前要先摘掉触摸初始化。
 - **硬件缺线/缺芯片**：GD25Q32（全悬空）、W5500（无响应）、触摸控制（电阻屏无芯片）、板载 USB-UART（本来就没有）。
-- 自检共 14 个阶段，除 W5500 外全部通过；失败项会打印 `DIAG` 行（电平探针、多速率读回、写读回），便于区分软件与硬件问题。
+- 自检共 14 个阶段，唯一硬件 FAIL 是 W5500；SD 空槽时第 12 阶段打印 `SKIP no card`，USB 需插线枚举后才有 `ready=1`，LCD/LVGL 依赖 3.5 寸 ILI9486 面板。失败项会打印 `DIAG` 行（电平探针、多速率读回、写读回），便于区分软件与硬件问题。
 
 ## 7. 外设—引脚对照速查
 

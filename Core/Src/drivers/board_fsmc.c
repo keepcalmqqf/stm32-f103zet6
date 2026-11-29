@@ -13,9 +13,9 @@ static SRAM_HandleTypeDef sram_handle;
  *   NE3=PG10   NOE=PD4   NWE=PD5   NBL0/NBL1=PE0/PE1
  *
  * 明确不能碰的邻居：
- *   PG13/PG14 = LORA-TXEN/RXEN（FSMC 的 A24/A25，这里用不到）
+ *   PG13/PG14 = LORA-RST / LORA-CS（FSMC 的 A24/A25，这里用不到）
  *   PG15      = LCD-RST
- *   PE2/PE5/PE6 = LORA-RST/BUSY/CS，PE4 = ESP32-EN
+ *   PE2 = LORA-BUSY，PE5/PE6 = LORA-RXEN/TXEN，PE4 = ESP32-EN
  *   PF6/PF7   = 两路 4-20 mA 模拟输入      PF8~PF11 = 按键
  * 旧代码把 PG13/PG14/PG15 也配成了复用，刷屏时这两根会跟着地址线翻转；
  * 同时漏了 PF12~PF15(A6~A9) 和 PD11(A16)，SRAM 实际只有前 128 字节可信。
