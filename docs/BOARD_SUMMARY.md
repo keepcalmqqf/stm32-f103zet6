@@ -58,6 +58,7 @@
 | ADC1 | PC0 / ADC1_IN10（电位器 0~3.3 V） |
 | ADC3 | PF6=ADC3_IN4、PF7=ADC3_IN5（两路 4~20 mA，150 Ω 采样） |
 | 背光 PWM | PB0 = TIM3_CH3，20 kHz，0~100% 可调 |
+| USB 设备口 | PA12=USB-DP、PA11=USB-DN（USB1 座，经 SR05 ESD + 共模电感），CDC 虚拟串口 |
 
 ## 工程状态
 
@@ -92,6 +93,7 @@
 | 11 | DS18B20 / LED3 / LED5 | DS18B20 用 DWT 做 1-Wire 时序 + 存在脉冲 + CRC 校验，串口打印实际温度；LED3 绿色常亮；LED5 三色显示已验证正常，进入界面后作为待机微光，在「RAINBOW LIGHT」页面跟随色轮变色（亮度 1/8） |
 | 12 | SDIO / SD | 卡座 CD 改内部上拉后能正确判断空卡槽（`SKIP no card`）；插卡后做 400 kHz 1 位识别，失败会打印 HAL 错误码 |
 | 13 | LCD / LVGL | 通过：3.5 寸 ILI9486 320×480 已点亮。串口先打印 `LCD OK`、`PROBE`（总线回读）、`LVGL OK`、`I2C1 devices`、`TP WIRE`；屏幕上依次闪背光、刷红/绿/蓝，再进入按键版 `MINI ARCADE` 主菜单（主菜单 / Dino / 彩虹灯 / 状态页）。触摸无设备，全部用 K1~K4 操作 |
+| 14 | USB CDC | 驱动就绪：`init=0`、状态机随主机走（插上数据线后为 `state=3 ready=1`）。未插 USB 线时打印 `state=4`（SUSPENDED），属正常；用 PC 打开对应 COM 口，敲什么回什么 |
 
 完成后每 2 秒翻转 PA0 上的 LED-1 并打印 `HEARTBEAT`。
 
@@ -118,6 +120,14 @@
 3. **背光 PWM**：新增 `board_backlight.c`，PB0 交给 TIM3_CH3，PSC=0/ARR=3599 → 20 kHz，`Board_Backlight_SetPercent()` 0~100% 可调；`Board_LCD_Backlight()` 保留兼容，内部走 PWM。
 4. **LLCC68 最小收发**：`board_lora.c` 新增 `Board_LoRa_Configure()`（Standby→DC-DC→镜像校准→频点→PacketType→PA→调制/包参数→DIO 映射）与 `Board_LoRa_Transmit()`（写 FIFO→SetTx→轮询 IRQ），实测 `irq=0x0001`（TX_DONE）。
 
+## 第四轮：USB CDC（虚拟串口）
+
+1. **ST 官方 USB Device Library 落地**：工程原来只有 HAL 的 PCD/LL_USB，缺 Middlewares 层。现按官方包 `stm32-mw-usb-device` v2.11.7 引入 `Core`（usbd_core/ctlreq/ioreq）与 `Class/CDC`，放在 `Middlewares/ST/STM32_USB_Device_Library/`。注意官方库用 `#ifdef USE_USBD_COMPOSITE` 判断复合模式，`usbd_conf.h` 里**不能**定义这个宏（哪怕值是 0），否则会切到带 `ClassId` 的另一套接口。
+2. **胶水层**：`Core/Src/usb/usbd_conf.c` 负责 HAL PCD 适配（USB 时钟、PA11/PA12 设为 AF_PP、`USB_LP_CAN1_RX0_IRQn`、F1 的 PMA 手工分配 0x18/0x58/0x98/0xD8/0x118），`usbd_desc.c` 出设备描述符与字符串（序列号取芯片 96 bit UID，多板并存不会抢同一个 COM 口号）。VID/PID 用 ST 的 `0483:5740`，Win10/11 自动挂 `usbser.sys`，免装驱动。
+3. **应用层**：`board_usb_cdc.c` 提供 `Board_USB_Init/IsReady/Read/Write/WriteBlocking/RxCount`，接收走 256 B 环形缓冲（中断里只搬运），发送按 64 B 端点包分片并自动补 ZLP。主循环里做回环：PC 端敲什么，虚拟串口回什么。
+4. **踩坑**：`hpcd_USB_FS.pData` 必须指回 `USBD_HandleTypeDef`，只设 `pdev->pData` 的话主机一发复位，HAL 回调就拿空指针去访问状态机，表现为自检停在 `[14] USB CDC START` 之后不动。
+5. **验证**：`[14] USB CDC init=0`；没插 USB 数据线时 `state=4`（SUSPENDED）属正常，插上后 `HEARTBEAT` 里会变成 `usb_state=3 ready=1`，PC 设备管理器多出 `USB 串行设备 (COMx)`，回环可用。
+
 ## 已知问题与后续计划
 
 1. **SRAM 位宽（已通过）**：硬件是 16 位 `IS62WV51216BLL`（第 3 页，A0~A18、NBL0→UB#、NBL1→LB#）。改成 16 位总线并补齐 A6~A9/A16~A18 后，上板整片 1 MB 棋盘测试 `errors=0`。注意该页 UB#/LB# 与 NBL0/NBL1 是交叉接的，半字访问没影响，将来做字节访问要自己换序。
@@ -125,7 +135,7 @@
 3. **W5500（软件侧已正确，硬件无响应）**：SPI 帧已改为 4 字节 `addrH addrL ctrl data`，控制字 = `BSB<<3 | RWB`，版本寄存器读 `0x0039`。实测 `version=0x00`，且 DIAG 显示：CS=PG7 空闲高、RST=PD3 空闲高、MISO(PB14) 内部上拉读到 1、内部下拉读到 0（说明线上没有芯片驱动）、18 MHz/9 MHz/4.5 MHz 三种速率全读 0、向 `0x001E` 写 0xA5 读回仍是 0。软件能做的都做了，下一步只能查硬件：量 U7 的 VDD(28 脚)/AVDD 是否 3.3 V、芯片是否焊上、PG7 与 U7 的 SCSn(32 脚) 是否导通。
 4. **LLCC68（已通过）**：引脚按第 13 页对照表重排后一次点亮，`GetStatus=0x22`、模式 2（STDBY_RC）。后续要发包时，TXEN/RXEN 也已经是 PE6/PE5，可直接按 SX126x 手册写 SetStandby → SetPacketType → SetRfFrequency 流程。
 5. **PC13 用途**：PC13 用于 W25Q 片选，板载 LED-1 使用 PA0；升级旧固件时需注意该引脚映射已修正。
-6. **USB-UART**：板上没有 USB-UART 芯片，调试时需外接 USB-TTL 到 `CN1` 的 UART1 接口。
+6. **USB-UART**：板上没有 USB-UART 芯片。调试可以走 UART1（外接 USB-TTL 到 `CN1`），也可以直接用板载 USB1 口的 CDC 虚拟串口（见「第四轮：USB CDC」）。
 7. **WS2812 固定显示白色（已解决）**：根因是位时序驱动在 `-O2` 下，编译器将 `mul`/`umull` 等计算插入 `SET`/`CLEAR` 之间，使 0 码高电平被拉长到判定边界，本应熄灭的通道被误判为 1，三色混合呈白色。修复措施：预计算高低电平周期数、SET/CLEAR 之间仅保留 DWT 延时循环、T0H 从 400 ns 调整为 300 ns。5 V 供电与 3.3 V MCU 的电平差异会压缩裕量，但实测非根因，未增加硬件电平转换。相关代码：`Core/Src/drivers/board_ws2812.c`。
 8. **LCD 读 ID 不可靠（已绕过）**：本板用 `0xD3` 读 ID，回读值等于刚写入的命令字节（例如 `0xD3D3`），说明读通路拿不到控制器响应，而写通路正常。现在固定 `BOARD_LCD_PANEL_FORCE = ILI9486` 直接走初始化表；换屏时改回 `BOARD_LCD_PANEL_AUTO`，并看串口 `PROBE` 行判断故障：回读等于写入说明总线上没人驱动，A10 与 A16 两组回读不同说明 RS 实际不是 A10。相关代码：`board_lcd.c`、`board_lcd_panels.c`。
 9. **触摸未解决**：3.5 寸模块是 4 线电阻屏，没有 GT911 类控制芯片，I2C1 扫不到任何设备（`TP WIRE` 可看 SCL/SDA 是否被模块上拉）。当前界面全部由 KEY1~KEY4 操作（LVGL `LV_INDEV_TYPE_KEYPAD` + `lv_group`，见 `docs/MINI_CONSOLE.md`），不依赖触摸。后续二选一：ADC 采 X+/Y+ 做四线电阻坐标，或外接 XPT2046 小板（SPI）。`board_touch.c` 里的 GT911 驱动与扫描/诊断接口暂时保留。

@@ -20,11 +20,15 @@
 #include "board_backlight.h"
 #include "board_lvgl.h"
 #include "board_touch.h"
+#include "board_usb_cdc.h"
 #include "app_keys.h"
 #include "app_ui.h"
 
 /* 红绿蓝三色的亮度（0~255）。想更亮/更暗只改这一个值。*/
 #define WS2812_BRIGHTNESS 24U
+
+/* 主循环里一次最多从 USB 回环多少字节（一个端点包） */
+#define CDC_ECHO_CHUNK 64U
 
 static void PrintStageBegin(uint8_t stage, const char *name)
 {
@@ -326,6 +330,24 @@ int main(void)
     Board_UART_Print(&huart1, "[13] LCD FAIL fsmc/panel\r\n");
   }
 
+  PrintStageBegin(14U, "USB CDC");
+  {
+    uint8_t usbInit = Board_USB_Init();
+
+    /* 枚举要等主机走完复位/取描述符/SetConfiguration，给 500 ms */
+    HAL_Delay(500U);
+    Board_UART_Printf(&huart1,
+                      "[14] USB CDC init=%u state=%u ready=%u dtr=%u\r\n",
+                      (unsigned int)usbInit, (unsigned int)Board_USB_GetState(),
+                      (unsigned int)Board_USB_IsReady(), (unsigned int)Board_USB_GetDtr());
+    if (Board_USB_IsReady() != 0U)
+    {
+      static const char banner[] = "USB CDC ready, echo mode\r\n";
+      (void)Board_USB_WriteBlocking((const uint8_t *)banner,
+                                    (uint16_t)(sizeof(banner) - 1U), 100U);
+    }
+  }
+
   Board_UART_Print(&huart1, "=== self-test finished ===\r\n");
   Board_UART_Printf(&huart1, "[KEY] 1=%u 2=%u 3=%u 4=%u (P=按下)\r\n",
                     (unsigned int)Board_Key_IsPressed(1U),
@@ -346,11 +368,31 @@ int main(void)
       Board_LVGL_Process();
     }
 
+    /* USB 虚拟串口：收到什么回什么，PC 端能回环就说明枚举 + 收发都通了 */
+    if (Board_USB_IsReady() != 0U)
+    {
+      uint8_t echoBuffer[CDC_ECHO_CHUNK];
+      uint16_t echoLength = 0U;
+      uint8_t echoByte = 0U;
+
+      while ((echoLength < CDC_ECHO_CHUNK) && (Board_USB_Read(&echoByte) == 0U))
+      {
+        echoBuffer[echoLength++] = echoByte;
+      }
+      if (echoLength > 0U)
+      {
+        (void)Board_USB_WriteBlocking(echoBuffer, echoLength, 20U);
+      }
+    }
+
     if ((uint32_t)(HAL_GetTick() - heartbeatTime) >= 2000U)
     {
       heartbeatTime += 2000U;
       HAL_GPIO_TogglePin(BOARD_LED_GPIO_PORT, BOARD_LED_PIN);
-      Board_UART_Print(&huart1, "HEARTBEAT\r\n");
+      Board_UART_Printf(&huart1, "HEARTBEAT usb_state=%u ready=%u rx=%u\r\n",
+                        (unsigned int)Board_USB_GetState(),
+                        (unsigned int)Board_USB_IsReady(),
+                        (unsigned int)Board_USB_RxCount());
     }
 
     HAL_Delay(5U);

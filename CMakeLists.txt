@@ -27,13 +27,19 @@ set(DEFINES
   USE_HAL_DRIVER
   HSE_VALUE=8000000U
 )
+set(USBD_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/ST/STM32_USB_Device_Library)
+
 set(INCLUDES
   ${CMAKE_CURRENT_SOURCE_DIR}/Core/Inc
   ${CMAKE_CURRENT_SOURCE_DIR}/Core/Inc/board
   ${CMAKE_CURRENT_SOURCE_DIR}/Core/Inc/app
+  ${CMAKE_CURRENT_SOURCE_DIR}/Core/Inc/usb
   ${CMAKE_CURRENT_SOURCE_DIR}/Drivers/CMSIS/Include
   ${CMAKE_CURRENT_SOURCE_DIR}/Drivers/CMSIS/Device/ST/STM32F1xx/Include
   ${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32F1xx_HAL_Driver/Inc
+  ${USBD_DIR}/Core/Inc
+  ${USBD_DIR}/Class/CDC/Inc
+  ${USBD_DIR}/Class/CompositeBuilder/Inc
 )
 
 file(GLOB_RECURSE HAL_SOURCES CONFIGURE_DEPENDS
@@ -48,6 +54,19 @@ file(GLOB_RECURSE BOARD_SOURCES CONFIGURE_DEPENDS
 # 应用层：按键界面、小游戏等，和板级驱动分开放
 file(GLOB_RECURSE APP_SOURCES CONFIGURE_DEPENDS
   ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/app/*.c
+)
+
+# ---------------------------------------------------------------------------
+# USB 设备栈：Middlewares 里是 ST 官方 Device Library（Core + CDC 类），
+# Core/Src/usb 下是 usbd_conf / usbd_desc 这层胶水。
+# ---------------------------------------------------------------------------
+file(GLOB_RECURSE USBD_SOURCES CONFIGURE_DEPENDS
+  ${USBD_DIR}/Core/Src/*.c
+  ${USBD_DIR}/Class/CDC/Src/*.c
+)
+
+file(GLOB_RECURSE USB_GLUE_SOURCES CONFIGURE_DEPENDS
+  ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/usb/*.c
 )
 
 # ---------------------------------------------------------------------------
@@ -91,6 +110,8 @@ set(SOURCES
   ${HAL_SOURCES}
   ${BOARD_SOURCES}
   ${APP_SOURCES}
+  ${USBD_SOURCES}
+  ${USB_GLUE_SOURCES}
 )
 
 add_executable(${TARGET} ${SOURCES})
