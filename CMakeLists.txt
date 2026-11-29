@@ -30,6 +30,7 @@ set(DEFINES
 set(INCLUDES
   ${CMAKE_CURRENT_SOURCE_DIR}/Core/Inc
   ${CMAKE_CURRENT_SOURCE_DIR}/Core/Inc/board
+  ${CMAKE_CURRENT_SOURCE_DIR}/Core/Inc/app
   ${CMAKE_CURRENT_SOURCE_DIR}/Drivers/CMSIS/Include
   ${CMAKE_CURRENT_SOURCE_DIR}/Drivers/CMSIS/Device/ST/STM32F1xx/Include
   ${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32F1xx_HAL_Driver/Inc
@@ -44,6 +45,44 @@ file(GLOB_RECURSE BOARD_SOURCES CONFIGURE_DEPENDS
   ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/drivers/*.c
 )
 
+# 应用层：按键界面、小游戏等，和板级驱动分开放
+file(GLOB_RECURSE APP_SOURCES CONFIGURE_DEPENDS
+  ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/app/*.c
+)
+
+# ---------------------------------------------------------------------------
+# LVGL 9.6 中间件（源码在 Middlewares/lvgl，按静态库编译）
+# v9 的公共头文件挪到了 include/lvgl 下，配置通过 LV_CONF_INCLUDE_SIMPLE 定位。
+# ---------------------------------------------------------------------------
+set(LVGL_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/lvgl)
+file(GLOB_RECURSE LVGL_SOURCES CONFIGURE_DEPENDS ${LVGL_DIR}/src/*.c)
+
+add_library(lvgl STATIC ${LVGL_SOURCES})
+target_include_directories(lvgl PUBLIC
+  ${LVGL_DIR}
+  ${LVGL_DIR}/include
+  ${LVGL_DIR}/include/lvgl
+  ${CMAKE_CURRENT_SOURCE_DIR}/Core/Inc
+  ${CMAKE_CURRENT_SOURCE_DIR}/Drivers/STM32F1xx_HAL_Driver/Inc
+  ${CMAKE_CURRENT_SOURCE_DIR}/Drivers/CMSIS/Device/ST/STM32F1xx/Include
+  ${CMAKE_CURRENT_SOURCE_DIR}/Drivers/CMSIS/Include
+)
+target_compile_definitions(lvgl PUBLIC
+  LV_CONF_INCLUDE_SIMPLE
+  LV_LVGL_H_INCLUDE_SIMPLE
+  STM32F103xE
+  USE_HAL_DRIVER
+  HSE_VALUE=8000000U
+)
+target_compile_options(lvgl PRIVATE
+  ${MCU_FLAGS}
+  -O2
+  -g
+  -ffunction-sections
+  -fdata-sections
+  -w
+)
+
 set(SOURCES
   Core/Src/main.c
   Core/Src/stm32f1xx_it.c
@@ -51,9 +90,11 @@ set(SOURCES
   Core/Src/startup_stm32f103xe.s
   ${HAL_SOURCES}
   ${BOARD_SOURCES}
+  ${APP_SOURCES}
 )
 
 add_executable(${TARGET} ${SOURCES})
+target_link_libraries(${TARGET} PRIVATE lvgl)
 
 target_include_directories(${TARGET} PRIVATE ${INCLUDES})
 target_compile_definitions(${TARGET} PRIVATE ${DEFINES})

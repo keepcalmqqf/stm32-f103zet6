@@ -12,11 +12,15 @@ void Board_GPIO_Init(void)
   __HAL_RCC_GPIOF_CLK_ENABLE();
   __HAL_RCC_GPIOG_CLK_ENABLE();
 
+  /* KEY-1/KEY-2 按下接 GND，用上拉；KEY-3/KEY-4 按下接 3V3，用下拉 */
   gpio.Mode = GPIO_MODE_INPUT;
-  gpio.Pull = GPIO_PULLUP;
   gpio.Speed = GPIO_SPEED_FREQ_LOW;
-  gpio.Pin = BOARD_KEY1_PIN | BOARD_KEY2_PIN | BOARD_KEY3_PIN | BOARD_KEY4_PIN;
-  HAL_GPIO_Init(BOARD_KEY1_GPIO_PORT, &gpio);
+  gpio.Pull = GPIO_PULLUP;
+  gpio.Pin = BOARD_KEY1_PIN | BOARD_KEY2_PIN;
+  HAL_GPIO_Init(GPIOF, &gpio);
+  gpio.Pull = GPIO_PULLDOWN;
+  gpio.Pin = BOARD_KEY3_PIN | BOARD_KEY4_PIN;
+  HAL_GPIO_Init(GPIOF, &gpio);
 
   gpio.Pin = BOARD_SD_CD_PIN;
   HAL_GPIO_Init(BOARD_SD_CD_GPIO_PORT, &gpio);
@@ -74,14 +78,20 @@ void Board_GPIO_Init(void)
   HAL_GPIO_WritePin(BOARD_WS2812_GPIO_PORT, BOARD_WS2812_PIN, GPIO_PIN_RESET);
 }
 
+static uint8_t Key_Level(GPIO_TypeDef *port, uint16_t pin, uint8_t activeHigh)
+{
+  uint8_t high = (HAL_GPIO_ReadPin(port, pin) == GPIO_PIN_SET) ? 1U : 0U;
+  return (activeHigh != 0U) ? high : (uint8_t)(high ^ 1U);
+}
+
 uint8_t Board_Key_IsPressed(uint8_t keyIndex)
 {
   switch (keyIndex)
   {
-    case 1: return BOARD_KEY_PRESSED(BOARD_KEY1_GPIO_PORT, BOARD_KEY1_PIN);
-    case 2: return BOARD_KEY_PRESSED(BOARD_KEY2_GPIO_PORT, BOARD_KEY2_PIN);
-    case 3: return BOARD_KEY_PRESSED(BOARD_KEY3_GPIO_PORT, BOARD_KEY3_PIN);
-    case 4: return BOARD_KEY_PRESSED(BOARD_KEY4_GPIO_PORT, BOARD_KEY4_PIN);
+    case 1: return Key_Level(BOARD_KEY1_GPIO_PORT, BOARD_KEY1_PIN, BOARD_KEY1_ACTIVE_HIGH);
+    case 2: return Key_Level(BOARD_KEY2_GPIO_PORT, BOARD_KEY2_PIN, BOARD_KEY2_ACTIVE_HIGH);
+    case 3: return Key_Level(BOARD_KEY3_GPIO_PORT, BOARD_KEY3_PIN, BOARD_KEY3_ACTIVE_HIGH);
+    case 4: return Key_Level(BOARD_KEY4_GPIO_PORT, BOARD_KEY4_PIN, BOARD_KEY4_ACTIVE_HIGH);
     default: return 0U;
   }
 }

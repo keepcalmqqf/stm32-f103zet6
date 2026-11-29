@@ -17,8 +17,12 @@
 #include "board_sd.h"
 #include "board_nand.h"
 #include "board_esp32.h"
+#include "board_lcd.h"
+#include "board_lvgl.h"
+#include "board_touch.h"
+#include "app_keys.h"
+#include "app_ui.h"
 
-#define WS2812_COLOR_TEST 1U
 /* 红绿蓝三色的亮度（0~255）。想更亮/更暗只改这一个值。*/
 #define WS2812_BRIGHTNESS 24U
 
@@ -156,42 +160,74 @@ int main(void)
     Board_UART_Print(&huart1, "[12] SDIO/SD SKIP no card\r\n");
   }
 
+  PrintStageBegin(13U, "LCD/LVGL");
+  uint8_t lvglReady = 0U;
+  if (Board_LCD_Init() == 0U)
+  {
+    Board_UART_Printf(&huart1, "[13] LCD OK id=0x%04X panel=%s %ux%u\r\n",
+                      (unsigned int)Board_LCD_GetId(), Board_LCD_GetPanelName(),
+                      (unsigned int)Board_LCD_GetWidth(),
+                      (unsigned int)Board_LCD_GetHeight());
+
+    uint16_t lcdProbe[6] = {0};
+    Board_LCD_BusProbe(lcdProbe);
+    Board_UART_Printf(&huart1,
+                      "[13] PROBE cmd=%04X dat=%04X A10=%04X,%04X A16=%04X,%04X\r\n",
+                      (unsigned int)lcdProbe[0], (unsigned int)lcdProbe[1],
+                      (unsigned int)lcdProbe[2], (unsigned int)lcdProbe[3],
+                      (unsigned int)lcdProbe[4], (unsigned int)lcdProbe[5]);
+    Board_LCD_DisplayTest();
+    if (Board_LVGL_Init() == 0U)
+    {
+      lvglReady = 1U;
+      Board_UART_Printf(&huart1, "[13] LVGL OK touch=%d\r\n",
+                        (int)Board_Touch_IsReady());
+
+      App_UI_Init();
+
+      uint8_t i2cFound[8] = {0};
+      uint8_t i2cCount = Board_Touch_ScanBus(i2cFound, (uint8_t)sizeof(i2cFound));
+      Board_UART_Printf(&huart1, "[13] I2C1 devices=%u", (unsigned int)i2cCount);
+      for (uint8_t i = 0U; (i < i2cCount) && (i < sizeof(i2cFound)); i++)
+      {
+        Board_UART_Printf(&huart1, " 0x%02X", (unsigned int)i2cFound[i]);
+      }
+      Board_UART_Print(&huart1, "\r\n");
+
+      uint8_t sclHigh = 0U;
+      uint8_t sdaHigh = 0U;
+      Board_Touch_CheckWiring(&sclHigh, &sdaHigh);
+      Board_UART_Printf(&huart1, "[13] TP WIRE scl=%u sda=%u (1=有上拉/接着 0=悬空)\r\n",
+                        (unsigned int)sclHigh, (unsigned int)sdaHigh);
+    }
+    else
+    {
+      Board_UART_Print(&huart1, "[13] LVGL FAIL init\r\n");
+    }
+  }
+  else
+  {
+    Board_UART_Print(&huart1, "[13] LCD FAIL fsmc/panel\r\n");
+  }
+
   Board_UART_Print(&huart1, "=== self-test finished ===\r\n");
+  Board_UART_Printf(&huart1, "[KEY] 1=%u 2=%u 3=%u 4=%u (P=按下)\r\n",
+                    (unsigned int)Board_Key_IsPressed(1U),
+                    (unsigned int)Board_Key_IsPressed(2U),
+                    (unsigned int)Board_Key_IsPressed(3U),
+                    (unsigned int)Board_Key_IsPressed(4U));
 
   uint32_t heartbeatTime = HAL_GetTick();
-  uint32_t ws2812Time = HAL_GetTick();
-  uint8_t ws2812ColorIndex = 0U;
-#if WS2812_COLOR_TEST
-  /* 红 / 绿 / 蓝 三色循环，亮度统一由 WS2812_BRIGHTNESS 控制。*/
-  static const uint8_t ws2812Colors[3][3] = {
-    {WS2812_BRIGHTNESS, 0U, 0U},
-    {0U, WS2812_BRIGHTNESS, 0U},
-    {0U, 0U, WS2812_BRIGHTNESS}
-  };
-  static const char *const ws2812ColorNames[3] = {
-    "RED", "GREEN", "BLUE"
-  };
-#endif
 
   for (;;)
   {
-    if ((uint32_t)(HAL_GetTick() - ws2812Time) >= 1000U)
+    if (lvglReady != 0U)
     {
-      ws2812Time += 1000U;
-#if WS2812_COLOR_TEST
-      Board_WS2812_SetColor(ws2812Colors[ws2812ColorIndex][0],
-                            ws2812Colors[ws2812ColorIndex][1],
-                            ws2812Colors[ws2812ColorIndex][2]);
-      Board_UART_Printf(&huart1, "WS2812 TEST %s\r\n",
-                        ws2812ColorNames[ws2812ColorIndex]);
-      ws2812ColorIndex++;
-      if (ws2812ColorIndex >= 3U)
-      {
-        ws2812ColorIndex = 0U;
-      }
-#else
-      Board_WS2812_SetColor(WS2812_BRIGHTNESS, 0U, 0U);
-#endif
+      /* 按键采样 -> 页面逻辑 -> LVGL 刷新。
+       * 5 ms 的节奏对 4 个键的消抖足够，也不会让界面发卡。*/
+      App_Keys_Poll();
+      App_UI_Process();
+      Board_LVGL_Process();
     }
 
     if ((uint32_t)(HAL_GetTick() - heartbeatTime) >= 2000U)
@@ -200,6 +236,8 @@ int main(void)
       HAL_GPIO_TogglePin(BOARD_LED_GPIO_PORT, BOARD_LED_PIN);
       Board_UART_Print(&huart1, "HEARTBEAT\r\n");
     }
+
+    HAL_Delay(5U);
   }
 }
 
