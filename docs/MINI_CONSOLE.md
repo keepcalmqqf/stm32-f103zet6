@@ -6,6 +6,7 @@
 ## 1. 结构
 
 ```text
+Core/Src/app/app_boot.c   开机动画（芯片图标 + 标题 + 进度条），播完才建主菜单
 Core/Src/app/app_keys.c   4 键采样、消抖、按下/松开边沿、长按计时
 Core/Src/app/app_ui.c     主菜单、系统信息页、WS2812 彩虹页、按键 -> LVGL keypad、页面切换
 Core/Src/app/app_dino.c   Dino Run 小游戏（自己的 screen + 25 ms 定时器）
@@ -17,7 +18,11 @@ Core/Src/drivers/board_lvgl.c 只做移植层：lv_init、显示设备、条带�
 ```c
 Board_LCD_Init();        /* 面板初始化 */
 Board_LVGL_Init();       /* lv_init + 显示注册，不建界面 */
+App_Keys_Init();         /* 动画里要能按键跳过 */
+App_Boot_Start();        /* 开机动画：建屏 + 进场 */
+App_Boot_Run();          /* 泵动画，播完或按键跳过才返回 */
 App_UI_Init();           /* 按键层 + 主菜单，加载首页 */
+App_Boot_Close();        /* 主菜单在前台了，删动画屏 */
 
 for (;;)
 {
@@ -27,6 +32,20 @@ for (;;)
   HAL_Delay(5);
 }
 ```
+
+### 开机动画（app_boot.c）
+
+| 宏 | 当前值 | 含义 |
+| --- | --- | --- |
+| `BOOT_INTRO_MS` | 700 | 外框/芯片/标题/副标题淡入的时长 |
+| `BOOT_FILL_MS` | 1900 | 进度条从 0 到 100% 的时长（smoothstep 曲线） |
+| `BOOT_HOLD_MS` | 320 | 100% 之后的停顿，然后进主菜单 |
+| `BOOT_SKIP_MS` | 400 | 这个时间之后任意键可跳过 |
+| `BOOT_LED_PEAK` | 24 | 动画期间 WS2812 峰值亮度（1/10 左右） |
+
+改动画只要动这几个宏；配色沿用 `app_ui.c` 的深色底 + 青绿点缀。
+注意**不要给带子对象的大容器做 opa 动画**：LVGL v9 会为它申请整块图层缓冲（320×400 约 250 KB），
+28 KB 的 LVGL 堆一帧就能力竭。现在所有淡入都是逐个叶子对象做的。
 
 ## 2. 按键
 
@@ -123,11 +142,11 @@ lv_obj_add_style(btn, &s_style_focus, LV_STATE_FOCUSED);
 
 | 项目 | 数值 |
 | --- | --- |
-| Flash `.text + .rodata` | 约 396 KB / 512 KB |
-| 静态 RAM（`.data + .bss`） | 约 50.8 KB / 64 KB |
+| Flash（`.isr_vector + .text + .rodata + .data`） | 约 384 KB / 512 KB |
+| 静态 RAM（`.data + .bss`） | 约 45.7 KB / 64 KB |
 | LVGL 堆 `LV_MEM_SIZE` | 28 KB |
-| 绘图缓冲 | 320 × 12 行 × 2 B ≈ 7.7 KB（数组上限按 800 宽预留 19.2 KB） |
-| 剩余栈空间 | 约 11 KB |
+| 绘图缓冲 | 320 × 20 行 × 2 B = 12.8 KB |
+| 剩余 RAM（栈 + malloc） | 约 18 KB |
 
 LVGL 堆实测（`lv_mem_monitor`；控件都是「矩形拼图」风格，单个控件约 170~270 B）：
 

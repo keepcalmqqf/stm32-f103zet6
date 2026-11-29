@@ -92,7 +92,7 @@
 | 10 | NAND | 通过，ID=`EF F1 00 95`；MspInit 只配 NAND 自己的脚，不再抢 LoRa/ESP32 |
 | 11 | DS18B20 / LED3 / LED5 | DS18B20 用 DWT 做 1-Wire 时序 + 存在脉冲 + CRC 校验，串口打印实际温度；LED3 绿色常亮；LED5 三色显示已验证正常，进入界面后作为待机微光，在「RAINBOW LIGHT」页面跟随色轮变色（亮度 1/8） |
 | 12 | SDIO / SD | 卡座 CD 改内部上拉后能正确判断空卡槽（`SKIP no card`）；插卡后按约 391 kHz（`ClockDiv=0xB4`，SDIOCLK=HCLK=72 MHz）做 1 位识别，失败会打印 HAL 错误码 |
-| 13 | LCD / LVGL | 通过：3.5 寸 ILI9486 320×480 已点亮。串口先打印 `LCD OK`、`PROBE`（总线回读）、`LVGL OK`、`I2C1 devices`、`TP WIRE`；屏幕上依次闪背光、刷红/绿/蓝，再进入按键版 `MINI ARCADE` 主菜单（主菜单 / Dino / 彩虹灯 / 状态页）。触摸无设备，全部用 K1~K4 操作 |
+| 13 | LCD / LVGL | 通过：3.5 寸 ILI9486 320×480 已点亮。串口先打印 `LCD OK`、`BL 100%`、`PROBE`（总线回读）、`LVGL OK`、`I2C1 devices`、`TP WIRE`；屏幕点亮后不再做背光渐变和纯色刷屏，第一眼就是约 2.9 s 开机动画（`[BOOT] splash start/done`，任意键可跳过），随后进入按键版 `MINI ARCADE` 主菜单（主菜单 / Dino / 彩虹灯 / 状态页）。触摸无设备，全部用 K1~K4 操作 |
 | 14 | USB CDC | 驱动就绪：`init=0`、状态机随主机走（插上数据线后为 `state=3 ready=1`）。未插 USB 线时打印 `state=4`（SUSPENDED），属正常；用 PC 打开对应 COM 口，敲什么回什么 |
 
 完成后每 2 秒翻转 PA0 上的 LED-1 并打印 `HEARTBEAT`。

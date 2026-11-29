@@ -23,6 +23,7 @@
 #include "board_usb_cdc.h"
 #include "app_keys.h"
 #include "app_ui.h"
+#include "app_boot.h"
 
 /* 红绿蓝三色的亮度（0~255）。想更亮/更暗只改这一个值。*/
 #define WS2812_BRIGHTNESS 24U
@@ -280,14 +281,10 @@ int main(void)
                       (unsigned int)Board_LCD_GetWidth(),
                       (unsigned int)Board_LCD_GetHeight());
 
-    /* 背光 PWM 走一遍 20% → 60% → 100%，肉眼看得到渐变就说明 TIM3_CH3 通了 */
-    Board_Backlight_SetPercent(20U);
-    HAL_Delay(250U);
-    Board_Backlight_SetPercent(60U);
-    HAL_Delay(250U);
+    /* 背光直接全亮，不做 PWM 渐变和红/绿/蓝刷屏：LCD 点亮后第一眼就是开机动画。
+     * 面板初始化里已经整屏清零，所以动画前的过渡只是一块黑底。 */
     Board_Backlight_SetPercent(100U);
-    Board_UART_Printf(&huart1, "[13] BL PWM 20kHz duty=%u%%\r\n",
-                      (unsigned int)Board_Backlight_GetPercent());
+    Board_UART_Printf(&huart1, "[13] BL 100%%\r\n");
 
     uint16_t lcdProbe[6] = {0};
     Board_LCD_BusProbe(lcdProbe);
@@ -296,14 +293,19 @@ int main(void)
                       (unsigned int)lcdProbe[0], (unsigned int)lcdProbe[1],
                       (unsigned int)lcdProbe[2], (unsigned int)lcdProbe[3],
                       (unsigned int)lcdProbe[4], (unsigned int)lcdProbe[5]);
-    Board_LCD_DisplayTest();
     if (Board_LVGL_Init() == 0U)
     {
       lvglReady = 1U;
       Board_UART_Printf(&huart1, "[13] LVGL OK touch=%d\r\n",
                         (int)Board_Touch_IsReady());
 
+      /* 开机动画：先初始化按键，动画里任意键可跳过；播完再建主菜单 */
+      App_Keys_Init();
+      App_Boot_Start();
+      App_Boot_Run();
+
       App_UI_Init();
+      App_Boot_Close();   /* 主菜单已加载，这时删动画屏不会碰到活动屏 */
 
       uint8_t i2cFound[8] = {0};
       uint8_t i2cCount = Board_Touch_ScanBus(i2cFound, (uint8_t)sizeof(i2cFound));
